@@ -1,0 +1,10 @@
+{
+  "name": "watch-ski",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "map": "node tools/build-map.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
