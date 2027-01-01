@@ -80,6 +80,7 @@ export function mountLesson(root, { prefs, save, leave, still = false }) {
     if (i !== s.phase) { s.phase = i; $('[data-for=show] .say strong').textContent = PHASES[i].say; $('[data-for=show] .say span').textContent = PHASES[i].more; all('[data-phase]').forEach((b, k) => b.classList.toggle('now', k === i)) }
     all('[data-phase] i').forEach((b, k) => { b.style.transform = `scaleX(${clamp((t - PHASES[k].from) / (PHASES[k].to - PHASES[k].from), 0, 1).toFixed(3)})` })
     const words = [[['weight', '重心在後刃上方', 'w'], ['heel', '腳跟踩住', 'f'], ['toes', '腳尖抬起', 't']], [['weight', '重心跟著往前移一點', 'w'], ['toes', '腳尖慢慢放低', 't']], [['weight', '重心回到後刃上方', 'w'], ['heel', '兩腳一樣重', 'f']], [['weight', '往後、往下坐', 'w'], ['brake', '雪把你往上坡推', 'f'], ['toes', '腳尖抬起', 't']]][i]
+    if (i === 3 && v === 0) words.splice(0, 3, ['weight', '停住了，慢慢站回來', 'w'], ['heel', '腳跟踩住', 'f'], ['toes', '腳尖抬起', 't'])
     return { p: body(t), v, dist: s.laps * line.total + line.x(t), drift: 0, edge, f, words, trail: 1.2 + line.x(t), sides: [0.5, 0.5] }
   }
 
