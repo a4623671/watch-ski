@@ -1,0 +1,3 @@
+// Only what the lessons use; "npx esbuild" turns this into assets/lib/three.js (see phone/README.md).
+export { Scene, PerspectiveCamera, WebGLRenderer, Group, Mesh, InstancedMesh, BufferGeometry, BufferAttribute, SphereGeometry, CylinderGeometry, ConeGeometry, PlaneGeometry, BoxGeometry, TorusGeometry, CircleGeometry, MeshStandardMaterial, MeshBasicMaterial, PointsMaterial, Points, CanvasTexture, RepeatWrapping, SRGBColorSpace, DirectionalLight, HemisphereLight, Fog, Color, Vector3, Matrix4, Quaternion, Object3D, PCFShadowMap, DoubleSide, ACESFilmicToneMapping, NoToneMapping } from 'three'
+export { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'

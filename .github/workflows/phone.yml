@@ -1,0 +1,54 @@
+name: phone
+
+on:
+  push:
+    branches: [main]
+    paths: ['phone/**', 'test/**', 'shared/**', '.github/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - run: gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+        working-directory: phone
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-unsigned
+          path: |
+            phone/app/build/outputs/apk/release
+            phone/app/build/reports/lint-results-release.txt
+
+  # Puts the result on the "builds" branch, where it can be fetched with git.
+  # The app there is unsigned; the signed one is in install/.
+  results:
+    needs: phone
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - run: |
+          cd results
+          git init -q -b builds
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Build of ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" builds

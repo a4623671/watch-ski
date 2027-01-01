@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.watchski'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.watchski'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+    lint {
+        abortOnError true
+        // BatteryLife: a recorder in a pocket is what that exception is for, and this app is not in a store
+        disable 'HardcodedText', 'SetTextI18n', 'OldTargetApi', 'GradleDependency', 'AndroidGradlePluginVersion', 'BatteryLife', 'SetJavaScriptEnabled'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
