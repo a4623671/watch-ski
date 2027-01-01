@@ -4,7 +4,7 @@
     "appId": 1096431,
     "appName": "トマム滑雪",
     "appType": "app",
-    "version": { "code": 1, "name": "1.0.0" },
+    "version": { "code": 2, "name": "1.1.0" },
     "icon": "icon.png",
     "vender": "personal",
     "description": "トマム雪場的離線雪道圖：目前在哪條雪道、最近的纜車、回飯店的路、趟數與落差。地圖 © OpenStreetMap contributors。"

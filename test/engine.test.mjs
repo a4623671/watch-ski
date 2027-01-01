@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MAP } from '../shared/tomamu.js'
 import { prepareMap, createTracker, pointAt, toXY } from '../shared/track.js'
-import { buildGraph, findWay, clock, hoursOf } from '../shared/route.js'
+import { buildGraph, findWay, suggest, chainOf, chainLen, clock, hoursOf } from '../shared/route.js'
 import { createRecorder, newDay } from '../shared/recorder.js'
 import { ski } from './sim.mjs'
 
@@ -54,6 +54,34 @@ test('an easy run does not lead onto an advanced one', () => {
       assert.ok(r.steps.every((s) => s.k !== 'run' || s.d < 4), `from ${w.no}`)
     }
   }
+})
+test('suggestions: never above the level, run or way, and always with a way home after', () => {
+  let n = 0
+  const offered = { 2: new Set(), 3: new Set(), 4: new Set() }
+  for (const level of [2, 3, 4]) for (const h of [9, 12, 14, 15, 16, 17]) for (const w of map.ways.filter((x) => x.k !== 'link')) for (const f of [0, 0.5, 1]) {
+    for (const c of suggest(g, on(w, f), at(h, 15), { level, place: 0 })) {
+      n++
+      offered[level].add(c.run.no)
+      assert.ok(c.run.d <= level)
+      c.guide.legs.forEach((l, i) => { if (l.way.k === 'run' && !c.guide.legs.slice(0, i + 1).every((q) => q.way === w)) { assert.ok(l.way.no && l.way.d <= level, `${level}: ${w.no} ${f} -> ${c.run.no} over ${l.way.no}`); assert.ok(l.s1 >= l.s0) } })
+      for (const s of c.guide.steps) if (s.k === 'lift' && !s.riding) assert.ok(s.close - (h * 60 + 15) >= 10)
+      const last = c.guide.legs[c.guide.legs.length - 1]
+      assert.ok(findWay(g, { way: last.way, s: last.way.len, state: 'on' }, { place: 0 }, at(h, 15) + c.guide.sec * 1000 + (c.len / 5) * 1000, level).ok, 'home after ' + c.run.no)
+    }
+  }
+  console.log(n, 'suggestions;', Object.entries(offered).map(([l, s]) => `${l}: ${[...s].sort((a, b) => a - b).join(' ')}`).join(' | '))
+  assert.ok(n > 300)
+})
+test('suggestions: not skied yet comes first, and nothing when the lifts have stopped', () => {
+  const top = on(lift(0), 0.5)
+  const a = suggest(g, top, at(11), { level: 2, place: 0 })
+  assert.equal(a[0].run.no, 10)
+  const b = suggest(g, top, at(11), { level: 2, place: 0, ran: { 10: 2900 } })
+  assert.notEqual(b[0].run.no, 10)
+  assert.deepEqual(suggest(g, on(run(15), 0.95), at(16, 40), { level: 3, place: 0 }), [])
+})
+test('run stretches join up', () => {
+  for (const r of MAP.runs) assert.ok(chainLen(chainOf(map, r.no)) > 150, String(r.no))
 })
 test('a lift that stops before you get there is not used', () => {
   const ok = findWay(g, on(run(16), 0.3), { place: 1 }, at(16, 0))
@@ -137,4 +165,21 @@ test('a minute-by-minute barometer still counts runs while the app is closed', (
   r.finish(t)
   assert.equal(day.runs.length, 3)
   assert.ok(Math.abs(day.drop - 1080) < 30, String(day.drop))
+})
+test('every card can be drawn from everywhere, with no broken words and nothing too wide', async () => {
+  const hud = await import('../shared/hud.js')
+  const c = new Proxy({}, { get: () => () => {} })
+  const wide = new Set()
+  for (const w of map.ways) for (const level of [2, 3, 4]) for (const h of [8, 11, 15, 16, 19]) {
+    const a = on(w, 0.4)
+    const list = [...suggest(g, a, at(h), { level, place: 0 }).map((x) => ({ kind: 'run', ...x })), { kind: 'lift', guide: findWay(g, a, { nearest: true }, at(h), level) }, { kind: 'home', place: MAP.places[h % 4].name, guide: findWay(g, a, { place: h % 4 }, at(h), level) }, { kind: 'stop' }, { kind: 'level', level }]
+    const look = (T) => Object.values(T).forEach((t) => { assert.doesNotMatch(t.text, /NaN|undefined|null|Infinity/, t.text); if (hud.wide(t.text) * t.size > t.w + 4) wide.add(t.text) })
+    for (const card of list) {
+      look(hud.drawCard(c, { map, card, i: 0, n: list.length, t: clock(map, at(h)), none: false }))
+      if (card.run) look(hud.drawMapHud(c, { map, at: a, rec: { speed: 5, count: 1 }, guide: card.guide, target: { run: card.run.no }, t: clock(map, at(h)), battery: 50, toast: '', level }))
+      else if (card.guide) look(hud.drawMapHud(c, { map, at: a, rec: { speed: 5, count: 1 }, guide: card.guide, target: card.kind === 'lift' ? { nearest: true } : { place: 0 }, t: clock(map, at(h)), battery: 50, toast: '', level }))
+    }
+  }
+  console.log('too wide:', [...wide].join(' | '))
+  assert.equal(wide.size, 0)
 })

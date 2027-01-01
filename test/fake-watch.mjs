@@ -21,7 +21,7 @@ const canvas = () => {
 globalThis.ZOS = {
   ui: {
     widget: { CANVAS: 1, TEXT: 2 }, prop: { MORE: 1 }, align: { CENTER_H: 1, CENTER_V: 2, LEFT: 3 }, text_style: { NONE: 0 }, event: { CLICK_UP: 1 }, setStatusBarVisible() {},
-    createWidget(k, o) { if (k === 1) return canvas(); const w = { o, setEnable() {}, setProperty(_, p) { w.o = { ...w.o, ...p } } }; watch.widgets.push(w); return w },
+    createWidget(k, o) { if (k === 1) return canvas(); const w = { o, setEnable() {}, setProperty(_, p) { if (/NaN|undefined|null|Infinity/.test(String(p.text)) || !(p.w > 0) || Number.isNaN(p.text_size)) throw Error('bad text ' + JSON.stringify(p)); w.o = { ...w.o, ...p } } }; watch.widgets.push(w); return w },
   },
   sensor: {
     Geolocation: Geo, Barometer: Baro, Battery: class { getCurrent() { return 64 } },

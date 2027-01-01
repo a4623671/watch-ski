@@ -6,7 +6,7 @@ const KY = 111132.92 - 559.82 * Math.cos((2 * ORIGIN.lat * Math.PI) / 180)
 
 // official number, name on the signs, difficulty on snowtomamu.jp (2026/27): 1 first steps, 2 beginner, 3 intermediate, 4 advanced
 const RUNS = [
-  [1, 'ドラゴンリッジ', 'Dragon Ridge', 3, [441167464, 1059466158, 1059466160]],
+  [1, 'ドラゴンリッジ', 'Dragon Ridge', 3, [441167464]],
   [2, 'グローリー', 'The Glory', 4, [912892836]],
   [3, 'ショートストーリー', 'Short Story', 3, [912892838]],
   [4, 'ノーグラビティ', 'No Gravity', 4, [912892849, 912892851]],
@@ -37,7 +37,9 @@ const RUNS = [
   [29, 'パインロード', 'Pine Road', 2, [912882839]],
 ]
 const NO_NAME = [[441162834, 3], [921870262, 2]] // in OpenStreetMap, not on the resort's own list
-const LINKS = [441161652, 912882830, 912882832, 912882833, 912882836, 912882841, 912892840, 912892843, 912892844, 913279899, 921854899, 921858779]
+// The last two join the top of the Tomamu Express and the start of run 13: 86 m, nearly flat (856, 860, 854 m on GSI's
+// elevation map) and tagged easy in OpenStreetMap, so it can be used both ways.
+const LINKS = [441161652, 912882830, 912882832, 912882833, 912882836, 912882841, 912892840, 912892843, 912892844, 913279899, 921854899, 921858779, 1059466158, 1059466160, 'unload']
 // hours 2026/27 from snowtomamu.jp: [from MMDD, to MMDD, open, close]; they change with the weather
 const LIFTS = [
   ['gondola', '雲海ゴンドラ', '纜車', 303766870, [[1201, 1225, 900, 1500], [1226, 119, 900, 1530], [120, 210, 900, 1530], [211, 331, 900, 1530], [401, 405, 900, 1500]]],
@@ -62,6 +64,15 @@ for (const l of readFileSync(new URL('../data/osm-raw.txt', import.meta.url), 'u
   })
 }
 function xy(lat, lon) { return [Math.round((lon - ORIGIN.lon) * KX), Math.round((lat - ORIGIN.lat) * KY)] }
+// The first 15 m of run 15 are the flat space where the Tomamu Express unloads; run 13 leaves from there too.
+{
+  const w = raw[441164388]
+  const [x, y] = xy(43.0695054, 142.6062238)
+  const j = w.findIndex((p) => p[0] === x && p[1] === y)
+  if (j < 1) throw Error('run 15 changed in the data')
+  raw.unload = w.slice(0, j + 1)
+  raw[441164388] = w.slice(j)
+}
 const take = (id) => { const p = raw[id]; if (!p) throw Error('missing ' + id); delete raw[id]; return p.flat() }
 
 const ways = []

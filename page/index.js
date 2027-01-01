@@ -35,7 +35,7 @@ Page({
       now: () => Date.now(),
       battery: () => { const b = safe(() => st.battery.getCurrent()); return b === null ? 0 : b },
       save: saveDay,
-      clear: (place) => { saveDay({ place }); clearRows() },
+      clear: (keep) => { saveDay(keep); clearRows() },
       buzz: (strong) => safe(() => { st.buzzer.stop(); st.buzzer.setMode(strong ? VIBRATOR_SCENE_STRONG_REMINDER : VIBRATOR_SCENE_SHORT_STRONG); st.buzzer.start() }),
       service: (on) => this.service(on),
       awake: () => { st.drawnAt = 0 },
@@ -110,7 +110,7 @@ Page({
   draw(now) {
     const st = this.state
     const s = st.core.s
-    const gap = s.saver ? 3000 : s.screen === 'map' ? 900 : s.screen === 'all' ? 5000 : 950
+    const gap = s.saver ? 3000 : s.screen === 'map' ? 900 : s.screen === 'all' ? 5000 : s.demo && s.demo.stage === 'map' ? 3000 : 950
     if (!now && Date.now() - (st.drawnAt || 0) < gap) return
     st.drawnAt = Date.now()
     const words = Object.values(safe(() => st.core.draw(st.canvas)) || {}).filter((t) => t.text)
