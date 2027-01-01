@@ -1,4 +1,10 @@
-# トマム滑雪（圓款 Amazfit Active 2）
+# Tomamu 滑雪
+
+這裡有兩個 App。手機版在 [phone/](phone/README.md)：雪道圖、滑行紀錄和 3D 滑雪教學，安裝檔是 [install/tomamu-ski-phone-0.1.0.apk](install/tomamu-ski-phone-0.1.0.apk)。下面是手錶版。
+
+![手機版畫面](design/phone-screens.png)
+
+## 手錶版：トマム滑雪（圓款 Amazfit Active 2）
 
 星野 TOMAMU 雪場的離線雪道圖。裝好後不用帶手機，也不用網路。
 
