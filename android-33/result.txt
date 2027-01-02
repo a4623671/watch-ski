@@ -1,0 +1,40 @@
+ok   the app opens 
+ok   the web view can draw lessons 
+ok   nothing goes out by itself 
+ok   a link is a question first 
+ok   nothing is asked of the page before the yes 
+ok   the page opens in the app 
+ok   with the code of the invitation 
+ok   the page has no way into the app 
+ok   the app connects by itself 
+ok   and tells the page 
+ok   the page ends where the app's bar begins 
+ok   no other site inside 
+ok   the page cannot leave by itself 
+ok   a link that is pressed opens the browser 
+ok   and the page is still there 
+ok   back goes to the page first 
+ok   then to the ski page 
+ok   where the page is out of sight 
+ok   recording asks about sharing 
+ok   not shared before the answer 
+ok   positions are recorded 
+ok   sharing starts 
+ok   rows arrive 
+ok   the notification says so 
+ok   also with the screen off 
+ok   sharing stops on the page too 
+ok   the page is as it was left 
+ok   the keyboard does not cover the page 
+ok   the picture chooser opens 
+ok   and may be left without a picture 
+ok   a file goes to the phone's own downloader 
+ok   and the page stays 
+ok   without signal it says so 
+ok   and the rest works 
+ok   and it comes back, still joined 
+ok   a lesson plays 
+ok   removed: nothing is left 
+ok   no crash 
+ok   no key in the log 
+all right

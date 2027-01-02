@@ -1,0 +1,20 @@
+WARNING: cannnot unmap ptr 0x7f2a3fe01000 as it is in the protected range from 0x7f29bfe00000 to 0x7f2a40000000
+INFO         | Monitoring duration of emulator setup.
+WARNING      | The emulator now requires a signed jwt token for gRPC access! Use the -grpc flag if you really want an open unprotected grpc port
+INFO         | Using security allow list from: /usr/local/lib/android/sdk/emulator/lib/emulator_access.json
+INFO         | The active JSON Web Key Sets can be found here: /run/user/1001/avd/running/2815/jwks/63fbc627-d5ce-4ccd-bc15-b27c2d320383/active.jwk
+INFO         | Scanning /run/user/1001/avd/running/2815/jwks/63fbc627-d5ce-4ccd-bc15-b27c2d320383 for jwk keys.
+INFO         | Started GRPC server at 127.0.0.1:8554, security: Local, auth: +token
+INFO         | Advertising in: /run/user/1001/avd/running/pid_2815.ini
+INFO         | Activated packet streamer for bluetooth emulation
+INFO         | Successfully initialized netsim WiFi
+INFO         | Setting display: 0 configuration to: 1080x2400, dpi: 420x420 
+INFO         | setDisplayActiveConfig: id:0, 1080x2400
+INFO         | emulatorSetupEnvironment: Environment scene is not required
+USER_INFO    | Emulator is performing a full startup. This may take upto two minutes, or more.
+WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+INFO         | Boot completed in 87570 ms
+INFO         | Increasing screen off timeout, logcat buffer size to 2M.
+INFO         | Created VkInstance:0x55e75e842000 for application:'Chromium' engine:''.
+INFO         | Created VkDevice:0x55e78b35c010 for application:'Chromium' instance:0x55e75e842000. ASTC emulation:on CPU decoding:off. Protected memory:off
