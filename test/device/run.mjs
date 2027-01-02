@@ -44,13 +44,13 @@ async function views() {
   return (await fetch('http://127.0.0.1:9333/json')).json()
 }
 const own = 'appassets.androidplatform.net'
-async function run(where, code) {
+async function run(where, code, pressed = true) {
   const v = (await views()).find((t) => t.type === 'page' && t.url.includes(where))
   if (!v) throw new Error('no page ' + where)
   const ws = new WebSocket(v.webSocketDebuggerUrl)
   return new Promise((done, no) => {
     const t = setTimeout(() => { ws.close(); no(new Error('silent')) }, 8000)
-    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true, userGesture: true } }))
+    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true, userGesture: pressed } }))
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id !== 1) return; clearTimeout(t); ws.close(); if (m.result.exceptionDetails) no(new Error(m.result.exceptionDetails.exception?.description || 'threw')); else done(m.result.result.value) }
     ws.onerror = () => { clearTimeout(t); no(new Error('no line')) }
   })
@@ -85,8 +85,12 @@ try {
   const size = await page('[innerWidth,innerHeight,document.visibilityState]'); const whole = await app('[innerWidth,innerHeight,document.querySelector("nav").getBoundingClientRect().height]')
   ok('the page ends where the app\'s bar begins', Math.abs(whole[1] - whole[2] - size[1]) < 2.5 && size[2] === 'visible', JSON.stringify([size, whole]))
   ok('no other site inside', await page("fetch('https://other.example.com/').then(()=>'yes',()=>'no')") === 'no' && !seen.some((x) => x.startsWith('other')))
-  await page("location.href='https://other.example.com/?by=itself';1").catch(() => {}); await wait(800)
-  ok('the page cannot leave by itself', await page("location.host") === 'ski.example.com')
+  const front = () => sh('dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -1')
+  await run('ski.example.com', "location.href='https://other.example.com/?by=itself';1", false).catch(() => {}); await wait(1500)
+  ok('the page cannot leave by itself', await page("location.host") === 'ski.example.com' && front().includes(PKG), front())
+  await page("document.getElementById('away').click();1").catch(() => {})
+  ok('a link that is pressed opens the browser', await until(() => !front().includes(PKG)), front())
+  sh(`am start -W -n ${PKG}/.phone.MainActivity`); await wait(1500); ok('and the page is still there', await until(() => page("document.visibilityState==='visible'")))
 
   await page('saw.card=true'); sh('input keyevent 4'); await wait(700)
   ok('back goes to the page first', await page('saw.card===false') && await app("document.querySelector('nav [aria-current]').dataset.go") === 'group')
@@ -120,7 +124,7 @@ try {
   const typing = await page('innerHeight'); ok('the keyboard does not cover the page', typing < size[1] - 60, `${typing} ${size[1]}`)
   sh('input keyevent 4'); await wait(1200)
   await page("document.getElementById('pic').click();1"); await wait(3000); shot('8-picture')
-  const top2 = sh('dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2')
+  const top2 = front()
   ok('the picture chooser opens', /documentsui|photopicker|intentresolver|ResolverActivity|PickActivity|GetContent/i.test(top2), top2)
   sh('input keyevent 4'); await wait(1500)
   ok('and may be left without a picture', await until(() => page('typeof saw.picked==="undefined"')))
