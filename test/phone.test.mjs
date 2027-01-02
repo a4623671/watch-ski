@@ -256,3 +256,14 @@ test('the J turn: one thing at a time, both feet as the words say, down the hill
   assert.equal(Math.round(line.v(a.len) * 100), 0, 'and it stops')
   assert.match(l.wrong.feet(l.wrong.feetAt(3)[0]), /踩下去/)
 })
+
+test('the board gives way between the feet only as far as the feet say, and its back half never digs in', async () => {
+  const { JTURN: l } = await import('../phone/app/src/main/assets/teach/jturn.js')
+  for (let t = 0; t <= l.act.len; t += 0.05) {
+    const [a, b] = l.bendAt(t)
+    const f = l.feetAt(t)
+    assert.equal(a > 0.01, f[0].tilt - f[1].tilt > 0.001)
+    assert.ok(l.act.edge(t) + b >= -1e-9, `the toe side of the back foot goes into the snow at ${t}`)
+  }
+  assert.deepEqual(l.bendAt(8.5).map((v) => Math.abs(Math.round(v))), [0, 0])
+})

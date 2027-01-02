@@ -142,3 +142,8 @@ dialog{border:0;border-radius:20px;padding:22px;width:min(340px,calc(100vw - 40p
 .home li{display:grid;grid-template-columns:200px 1fr;gap:12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.home div{display:flex}.home svg{width:100px}
 .deep{margin-top:22px;border-top:1px solid var(--line)}.deep summary{min-height:56px;display:flex;align-items:center;font-size:18px;font-weight:700}.deep .picks [aria-pressed=true]{background:var(--ink)}
 .courses .new i{background:var(--force);color:#fff;font-size:14px}
+/* both feet, close up, in the corner of the scene */
+.close{position:absolute;left:6px;bottom:6px;width:156px;height:min(112px,14vh);border:4px solid #fff;border-radius:13px;box-shadow:0 1px 6px rgba(20,33,61,.35);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.flip .close{left:auto;right:6px}.flip .path{left:auto;right:8px}
+.close b{position:absolute;left:0;bottom:2px;padding:0 4px;border-radius:6px;background:rgba(255,255,255,.94);font-size:13px;line-height:1.5;white-space:nowrap;color:var(--ink)}.close b.now{background:var(--toes);color:#fff}.close b.bad{background:var(--bad);color:#fff}
+.close em{position:absolute;right:3px;top:2px;font-size:12px;font-weight:600;color:var(--soft);background:rgba(255,255,255,.85);border-radius:6px;padding:0 5px}.close.known em{display:none}

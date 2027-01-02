@@ -1,6 +1,6 @@
 // J turn: straight down, then one turn across the hill to a stop. The sample of the lesson form with one thing per step.
 import { RAD, clamp, vec } from './body.js'
-import { ride, keys, lift, push } from './motion.js'
+import { ride, keys, push } from './motion.js'
 import { caught } from './heel.js'
 
 const { V, add, sum } = vec
@@ -20,9 +20,13 @@ const foot = (i, t) => {
   return { tilt: k, heel: clamp(s * (0.62 + k * (0.75 + hard * 0.5)), 0, 1), toe: clamp(s * 0.62 * (1 - k), 0, 1), share: Math.round(i ? 100 - share(t) : share(t)) }
 }
 
+// the board gives way between the feet: degrees more or less than the whole board, front and back. Shown larger than in real life
+const edge = keys([[0, 0.5], [2.8, 0.5], [4.4, 7], [6, 15], [7.4, 19], [8.8, 20]])
+const bendAt = (t) => { const d = (hook[0](t) - hook[1](t)) * 13; return [d, -Math.min(edge(t), d)] }
+
 const run = ride({
   theta: 7 * RAD, len: 8.8, cut: true, view: 'toes', look: { zoom: 1.1, up: 0.03 },
-  heading: deg(head), course: deg(way), edge: keys([[0, 0.5], [2.8, 0.5], [4.4, 5], [6, 11], [7.4, 16], [8.8, 17]]),
+  heading: deg(head), course: deg(way), edge,
   speed: keys([[0, 1], [2.4, 2.1], [4.4, 2.4], [6.2, 2], [8.2, 0], [8.8, 0]]), front: (t) => share(t) / 100,
   phases: [
     { to: 2.6, name: '踩平', say: '板頭朝山下，兩腳踩平，直直滑', feet: ['踩平', '踩平'], active: [0, 1] },
@@ -41,14 +45,14 @@ const run = ride({
     if (i === 0) return { arrows: [push(sum([p.frame.mid, 1], [p.frame.along, 0.82], [p.frame.n, 0.07]), p.frame.along, 0.5, 'weight')], words: [['nose', '直直往下', 'w']] }
     if (i === 3) return { arrows: [push(add(p.hips, sum([p.pelvis.f, 0.2], [V(0, 1, 0), 0.1])), V(0, -1, 0), 0.4, 'weight')], words: [['hips', '坐低', 'w']] }
     const k = i === 1 ? 0 : 1
-    return { arrows: [lift(p, k, 'toe', 1.1)], words: [[toeSpot(p, k), k ? '後腳鉤' : '前腳鉤', 't']] }
+    return { arrows: [push(sum([toeSpot(p, k), 1], [p.frame.across, 0.055], [p.frame.up, 0.03]), p.frame.up, 0.24, 'toes')], words: [[toeSpot(p, k), k ? '後腳鉤' : '前腳鉤', 't']] }
   },
 })
 
 const fall = caught(1, [['toe', '腳尖踩下去', 'x'], ['toeEdge', '板子卡住', 'x'], ['weight', '人往山下摔', 'x']])
 
 export const JTURN = {
-  id: 'jheel', name: 'J turn', alias: '後刃', kind: 'board', act: run, feetAt: (t) => [foot(0, t), foot(1, t)],
+  id: 'jheel', name: 'J turn', alias: '後刃', kind: 'board', act: run, feetAt: (t) => [foot(0, t), foot(1, t)], bendAt,
   what: '直直滑下去，再轉一個彎停住。雪上的痕跡像一個 J。',
   home: {
     ask: '赤腳站在不滑的地板上，一手扶牆。不用裝備。',

@@ -345,14 +345,15 @@ export function createStage(canvas, { shadows = true } = {}) {
   const bindM = solid(LOOK.high, 0.6)
   const strapM = solid(0xf0718c, 0.6)
   const shell = solid(0xd9512c, 0.5)
+  const footM = [bootM, bootM.clone()] // each boot by itself, so that one can light up
   const straps = [BOARD.front, BOARD.back].map((deg, i) => { // fixed to the board, as in real life
     const g = new T.Group()
-    g.position.set((i ? -1 : 1) * BOARD.stance, 0.014, -0.065)
+    g.position.set((i ? -1 : 1) * BOARD.stance, 0.014, -0.065 + BOARD.half)
     g.rotation.y = (deg * Math.PI) / 180
     const disc = new T.Mesh(new T.BoxGeometry(0.13, 0.018, 0.25), bindM)
     disc.position.set(0, 0.01, 0.06)
     const high = new T.Mesh(new T.CylinderGeometry(0.078, 0.062, 0.25, 16, 1, true, Math.PI * 0.62, Math.PI * 0.76), new T.MeshStandardMaterial({ color: LOOK.high, roughness: 0.55, side: T.DoubleSide }))
-    high.position.set(0, 0.155, 0.01)
+    high.position.set(0, 0.155, -0.004)
     high.rotation.x = 0.2
     const toe = new T.Mesh(new T.TorusGeometry(0.056, 0.011, 8, 18, Math.PI), strapM)
     toe.position.set(0, 0.06, 0.15)
@@ -361,15 +362,45 @@ export function createStage(canvas, { shadows = true } = {}) {
     ankle.position.set(0, 0.085, 0.045)
     ankle.rotation.x = 0.55
     for (const m of [disc, high, toe, ankle]) { m.castShadow = true; g.add(m) }
-    board.add(g)
-    return [toe, ankle]
+    const hinge = new T.Group()
+    hinge.position.z = -BOARD.half
+    hinge.add(g)
+    board.add(hinge)
+    return Object.assign([toe, ankle], { hinge })
   })
-  const boots = [0, 1].map(() => { // soft boots, the sole's middle under the ankle
+  // A board gives way between the feet: when only one foot pulls its toes up, that half stands on its edge first.
+  const plain = bg.attributes.position.array.slice()
+  let bent = [0, 0]
+  function bend([a, b]) { // degrees more than the whole board, front half and back half, round the heel edge
+    if (Math.abs(a - bent[0]) + Math.abs(b - bent[1]) < 1e-3) return
+    bent = [a, b]
+    const q = bg.attributes.position.array
+    for (let i = 0; i < q.length; i += 3) {
+      const k = smooth(clamp((plain[i] + BOARD.stance * 0.7) / (BOARD.stance * 1.4), 0, 1))
+      const t = ((b + (a - b) * k) * Math.PI) / 180
+      const z = plain[i + 2] + BOARD.half
+      q[i + 1] = plain[i + 1] * Math.cos(t) + z * Math.sin(t)
+      q[i + 2] = z * Math.cos(t) - plain[i + 1] * Math.sin(t) - BOARD.half
+    }
+    bg.attributes.position.needsUpdate = true
+    bg.computeVertexNormals()
+    straps.forEach((s, i) => { s.hinge.rotation.x = (-(i ? b : a) * Math.PI) / 180 })
+  }
+  function bentFoot(f, p, deg) { // the foot goes with its half of the board
+    const t = (deg * Math.PI) / 180
+    const { mid, across, up } = p.frame
+    const pivot = add(mid, across, -BOARD.half)
+    const d = sub(f.p, pivot)
+    const swing = (v) => { const c = dot(v, across); const u = dot(v, up); return sum([v, 1], [across, c * (Math.cos(t) - 1) - u * Math.sin(t)], [up, u * (Math.cos(t) - 1) + c * Math.sin(t)]) }
+    return { ...f, p: add(pivot, swing(d)), aim: swing(f.aim), up: swing(f.up) }
+  }
+
+  const boots = [0, 1].map((n) => { // soft boots, the sole's middle under the ankle
     const g = new T.Group()
-    const sole = new T.Mesh(new T.SphereGeometry(1, 22, 16), bootM)
+    const sole = new T.Mesh(new T.SphereGeometry(1, 22, 16), footM[n])
     sole.scale.set(0.058, 0.052, 0.155)
     sole.position.set(0, -0.073, 0.062)
-    const heel = new T.Mesh(new T.SphereGeometry(1, 18, 14), bootM)
+    const heel = new T.Mesh(new T.SphereGeometry(1, 18, 14), footM[n])
     heel.scale.set(0.054, 0.066, 0.07)
     heel.position.set(0, -0.065, -0.012)
     for (const m of [sole, heel]) { m.castShadow = true; g.add(m) }
@@ -531,9 +562,13 @@ export function createStage(canvas, { shadows = true } = {}) {
    * p: the body. go: { x, s } metres travelled across and down. lines: how hard each edge is pressed,
    * board: { heel, toe, bad }, ski: [{ l, r }, { l, r }]. arrows: [{ from, to, ink, foot }]. tracks: see paintTrack.
    */
-  function setPose(p, { go = { x: 0, s: 0 }, lines = {}, arrows = [], swept = [], seat: bench = null, ball: dot0 = true } = {}) {
+  function setPose(p0, { go = { x: 0, s: 0 }, lines = {}, arrows = [], swept = [], seat: bench = null, ball: dot0 = true, bend: more = [0, 0], glow = [0, 0] } = {}) {
+    const isBoard = p0.kind === 'board'
+    const p = isBoard && (more[0] || more[1]) ? { ...p0, feet: p0.feet.map((f, i) => bentFoot(f, p0, more[i])) } : p0
     slope(p.theta)
-    const isBoard = p.kind === 'board'
+    bend(more)
+    footM.forEach((m, i) => { m.emissive.setHex(glow[i] || 0); m.emissiveIntensity = 0.75 })
+    state.pose = p
     board.visible = isBoard
     for (const s of skis) s.g.visible = !isBoard
     for (const s of poles) s.visible = !isBoard && !p.noPoles
@@ -560,7 +595,7 @@ export function createStage(canvas, { shadows = true } = {}) {
       const ahead = unit(sum([f.aim, 1], [p.pelvis.f, 0.3]))
       legs[i].set(through(hip, p.knees[i], end, N, 0.26), taper(N, [0.098, 0.094, 0.078, 0.076, 0.072]), taper(N, [0.104, 0.092, 0.08, 0.072, 0.074]), ahead)
       const at = (k) => add(f.p, shin, k)
-      shafts[i].mesh.material = isBoard ? bootM : shell
+      shafts[i].mesh.material = isBoard ? footM[i] : shell
       const tall = isBoard ? [-0.045, 0, 0.06, 0.12, 0.16] : [-0.05, 0.02, 0.09, 0.17, 0.22]
       shafts[i].set(tall.map(at), isBoard ? [0.05, 0.056, 0.061, 0.064, 0.064] : [0.052, 0.058, 0.062, 0.066, 0.064], isBoard ? [0.058, 0.062, 0.066, 0.068, 0.068] : [0.064, 0.068, 0.07, 0.072, 0.07], f.aim)
       const inward = i ? 1 : -1
@@ -622,6 +657,7 @@ export function createStage(canvas, { shadows = true } = {}) {
       state.size = [w, h]
       gl.setSize(w, h, false)
       cam.aspect = w / h
+      if (state.shift) cam.setViewOffset(w, h, -state.shift, 0, w, h); else cam.clearViewOffset()
       cam.updateProjectionMatrix()
     }
   }
@@ -651,6 +687,39 @@ export function createStage(canvas, { shadows = true } = {}) {
     const k = (line.x * toCam.x + line.y * toCam.y + line.z * toCam.z) / (Math.sqrt(dot(line, line)) || 1)
     if (Math.abs(k) > 0.8) state.near = k > 0 ? 0 : 1
   }
+  // ---- a second, small window on the same scene: both feet from the front. yaw 0 = straight from where the toes point
+  const near = { el: null, yaw: 0, pitch: 0, far: 1.5, rect: null }
+  const cam2 = new T.PerspectiveCamera(27, 1, 0.05, 60)
+  function close() {
+    if (!near.el || !state.pose || state.pose.kind !== 'board') return
+    const b = near.el
+    const q = { x: b.offsetLeft + b.clientLeft, y: b.offsetTop + b.clientTop, w: b.clientWidth, h: b.clientHeight }
+    if (!q.w) return
+    const { frame, feet } = state.pose
+    const flat = unit(V(frame.across.x, 0, frame.across.z))
+    const nose = unit(V(frame.along.x, 0, frame.along.z))
+    const at = add(mix(feet[0].p, feet[1].p, 0.5), V(0, 1, 0), near.up || 0)
+    const c = Math.cos(near.pitch) * near.far
+    const from = sum([at, 1], [flat, Math.cos(near.yaw) * c], [nose, Math.sin(near.yaw) * c], [V(0, 1, 0), Math.sin(near.pitch) * near.far])
+    const m = state.flip ? -1 : 1
+    cam2.position.set(from.x * m, from.y, from.z)
+    cam2.aspect = q.w / q.h
+    cam2.updateProjectionMatrix()
+    cam2.lookAt(at.x * m, at.y, at.z)
+    near.rect = q
+    const y = state.size[1] - q.y - q.h
+    gl.setScissorTest(true)
+    gl.setScissor(q.x, y, q.w, q.h)
+    gl.setViewport(q.x, y, q.w, q.h)
+    gl.shadowMap.autoUpdate = false
+    flakes.visible = false // so near they are only squares
+    gl.render(scene, cam2)
+    flakes.visible = true
+    gl.shadowMap.autoUpdate = true
+    gl.setScissorTest(false)
+    gl.setViewport(0, 0, state.size[0], state.size[1])
+  }
+  const inWindow = (p) => { probe.set(state.flip ? -p.x : p.x, p.y, p.z).project(cam2); return { x: ((probe.x + 1) / 2) * near.rect.w, y: ((1 - probe.y) / 2) * near.rect.h, deep: probe.z } }
   const onPage = (p) => { probe.set(state.flip ? -p.x : p.x, p.y, p.z).project(cam); return { x: ((probe.x + 1) / 2) * state.size[0], y: ((1 - probe.y) / 2) * state.size[1] } }
   return {
     setPose, view, size, spray, scene, cam, gl, turn, onPage,
@@ -681,7 +750,11 @@ export function createStage(canvas, { shadows = true } = {}) {
       turn.update()
       declutter()
       gl.render(scene, cam)
+      close()
     },
+    near2: near,
+    feetInWindow: () => (near.rect && state.pose ? state.pose.feet.map((f) => inWindow(f.p)) : null),
+    shift(px) { state.shift = px; state.size = [0, 0] }, // the rider stands beside the small window
     close() { turn.dispose(); gl.dispose() },
   }
 }
