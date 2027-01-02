@@ -167,6 +167,7 @@ final class Group {
         place();
         root.removeCallbacks(late);
         root.postDelayed(late, PATIENCE);
+        net.onResume();
         net.loadUrl(url);
         ears.changed();
     }
