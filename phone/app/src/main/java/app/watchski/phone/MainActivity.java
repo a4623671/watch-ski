@@ -47,6 +47,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean front;
     private boolean watching;
     private boolean ready;
+    private Invite asking; // a link that waits for the owner's answer
+    private boolean odd; // a link that is none
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -83,6 +85,21 @@ public final class MainActivity extends Activity implements LocationListener {
             if (c != null) c.setSystemBarsAppearance(light, light);
         }
         web.loadUrl(HOME + "index.html");
+        if (saved == null) opened(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        opened(i);
+    }
+
+    private void opened(Intent i) {
+        if (i == null || i.getData() == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        asking = Invite.of(i.getData());
+        odd = asking == null;
+        setIntent(new Intent(this, MainActivity.class)); // used once
+        tell("onResume2()");
     }
 
     /** Every request is answered from assets/; anything else gets nothing. */
@@ -165,6 +182,7 @@ public final class MainActivity extends Activity implements LocationListener {
         front = true;
         web.onResume();
         if (located() && !SkiService.recording(this).isEmpty()) SkiService.start(this); // picks up again after the system closed it
+        else if (SkiService.recording(this).isEmpty()) SkiService.finish(this); // something from last time the page did not hear
         watch(true);
         tell("onResume2()");
     }
@@ -236,6 +254,68 @@ public final class MainActivity extends Activity implements LocationListener {
             boolean battery = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
             boolean air = getSystemService(SensorManager.class).getDefaultSensor(Sensor.TYPE_PRESSURE) != null;
             return "{\"location\":" + located() + ",\"battery\":" + battery + ",\"gps\":" + gps + ",\"air\":" + air + "}";
+        }
+
+        /** linked: the page's name, asking: a page that waits for a yes, on, until, last, note. Never the key. */
+        @JavascriptInterface
+        public String share() {
+            Share s = Invite.share(MainActivity.this);
+            Invite a = asking;
+            return "{\"linked\":\"" + (s.linked() ? s.site().substring(8) : "") + "\",\"asking\":\"" + (a == null ? "" : a.host) + "\",\"odd\":" + odd + ",\"on\":" + s.sharing() + ",\"until\":" + s.until() + ",\"last\":" + s.last() + ",\"note\":\"" + s.note() + "\"}";
+        }
+
+        @JavascriptInterface
+        public void linkAnswer(boolean yes) {
+            Invite a = asking;
+            asking = null;
+            odd = false;
+            if (!yes || a == null) return;
+            Share s = Invite.share(MainActivity.this);
+            new Thread(() -> {
+                leave(s);
+                s.link("https://" + a.host, a.id, a.key);
+                runOnUiThread(() -> tell("onResume2()"));
+            }, "ski-link").start();
+        }
+
+        @JavascriptInterface
+        public void unlink() {
+            Share s = Invite.share(MainActivity.this);
+            new Thread(() -> {
+                leave(s);
+                s.unlink(null);
+                runOnUiThread(() -> tell("onResume2()"));
+            }, "ski-link").start();
+        }
+
+        /** The page that is left behind should hear that the sharing is over, if there is signal. */
+        private void leave(Share s) {
+            s.off(System.currentTimeMillis(), false);
+            if (s.linked()) s.step(System.currentTimeMillis(), -1);
+        }
+
+        @JavascriptInterface
+        public void shareOn() {
+            String day = recording();
+            Invite.share(MainActivity.this).on(day.isEmpty() ? SkiService.today() : day, System.currentTimeMillis());
+            runOnUiThread(() -> {
+                if (located() && !recording().isEmpty()) SkiService.start(MainActivity.this); // a running one only looks again
+            });
+        }
+
+        @JavascriptInterface
+        public void shareOff() {
+            Invite.share(MainActivity.this).off(System.currentTimeMillis(), false);
+            SkiService.finish(MainActivity.this);
+            runOnUiThread(() -> {
+                if (located() && !recording().isEmpty()) SkiService.start(MainActivity.this);
+            });
+        }
+
+        @JavascriptInterface
+        public void openSite() {
+            Share s = Invite.share(MainActivity.this);
+            if (s.linked()) open(new Intent(Intent.ACTION_VIEW, Uri.parse(s.site())));
         }
 
         @JavascriptInterface

@@ -4,6 +4,7 @@ import { map, LEVELS } from './engine.js'
 import { chainOf, chainLen } from '../ski/route.js'
 import { named } from '../ski/names.js'
 import { phone } from './phone.js'
+import { strip } from './share.js'
 import { far, kmh, mins, LEVEL, badge } from './words.js'
 
 const ICON = {
@@ -52,7 +53,8 @@ export function mountSki(root, { engine: e, prefs, save, ask, open }) {
     const ready = e.at && e.at.way && e.at.state !== 'off'
     const acts = e.target ? '<button data-do="drop" class="plain">停止帶路</button><button data-do="pick" class="main">換一條</button>' : `<button data-do="pick" class="main">選雪道</button><button data-do="home" class="plain" ${ready ? '' : 'disabled'}>回飯店</button>`
     const begin = live ? (e.demo ? '<button data-do="enddemo" class="end">結束示範</button>' : '<button data-do="stop" class="end">結束今天的紀錄</button>') : '<button data-do="start" class="go">開始紀錄</button>'
-    return `${top}${mid}<div class="row">${acts}</div><div class="row">${begin}${live ? '' : '<button data-do="demo" class="plain thin">看示範</button>'}</div>${live ? '' : '<p class="hint">開始後可以關掉螢幕，手機放口袋就會記。</p>'}`
+    const group = e.demo ? '' : strip(phone.share(), { live: Boolean(e.on), asked: prefs().asked === e.on })
+    return `${top}${mid}${group}<div class="row">${acts}</div><div class="row">${begin}${live ? '' : '<button data-do="demo" class="plain thin">看示範</button>'}</div>${live ? '' : '<p class="hint">開始後可以關掉螢幕，手機放口袋就會記。</p>'}`
   }
   function guideCard() {
     const r = e.guide
@@ -126,8 +128,13 @@ export function mountSki(root, { engine: e, prefs, save, ask, open }) {
     if (d.run) { pane = ''; picked = 0; e.go({ run: Number(d.run) }); paint(true); if (e.guide && e.guide.ok) showWay(); else showRun(Number(d.run)) }
     if (d.do === 'demo') { e.startDemo(); setTimeout(() => view.follow(), 50) }
     if (d.do === 'enddemo') { e.stopDemo(); view.whole() }
-    if (d.do === 'start') { e.start(); paint(true) }
-    if (d.do === 'stop' && await ask('結束今天的紀錄？', '結束後會停止定位，紀錄會存在手機裡。', '結束')) { const day = e.stop(); open('records', { day }) }
+    if (d.do === 'start') { save({ asked: '' }); e.start(); paint(true) }
+    if (d.do === 'shareon') { save({ asked: e.on }); phone.shareOn(); paint(true) }
+    if (d.do === 'sharenot') { save({ asked: e.on }); paint(true) }
+    if (d.do === 'shareoff') { phone.shareOff(); paint(true) }
+    if (d.do === 'look') phone.openSite()
+    if (d.do === 'noted') { phone.unlink(); setTimeout(() => paint(true), 200) }
+    if (d.do === 'stop' && await ask('結束今天的紀錄？', `結束後會停止定位${phone.share().on ? '和分享' : ''}，紀錄會存在手機裡。`, '結束')) { const day = e.stop(); open('records', { day }) }
   })
   view.ask()
   paint(true)

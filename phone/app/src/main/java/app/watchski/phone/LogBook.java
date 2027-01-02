@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** One text file a day with what the phone measured, a line a second. Stays in the app's own folder. */
+/** One text file a day with what the phone measured, a line a second. Kept in the app's own folder; see Share for what the owner may send from it. */
 public final class LogBook {
     private final File dir;
 
@@ -51,6 +51,15 @@ public final class LogBook {
         } catch (IOException e) {
             return "";
         }
+    }
+
+    public synchronized long size(String day) {
+        return file(day).length();
+    }
+
+    /** True for a line as written above, with a time and a position. */
+    static boolean isLine(String s) {
+        return s.matches("\\d{12,14},-?\\d{1,3}\\.\\d+,-?\\d{1,3}\\.\\d+,[-0-9.]*,[-0-9.]*,[-0-9.]*,[-0-9.]*");
     }
 
     public synchronized boolean remove(String day) {

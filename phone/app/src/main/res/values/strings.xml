@@ -4,6 +4,8 @@
     <string name="channel">滑雪紀錄</string>
     <string name="note_title">正在記錄滑雪</string>
     <string name="note_text">可以關掉螢幕。要結束時，點這裡打開 App。</string>
+    <string name="note_share">位置分享已打開，等有訊號就會傳。要停止，點這裡打開 App。</string>
+    <string name="note_share_until">分享位置中，到 %1$s。要停止，點這裡打開 App。</string>
     <string name="lost_title">滑雪紀錄中斷了</string>
     <string name="lost_text">點這裡打開 App，就會接著記錄。</string>
 </resources>

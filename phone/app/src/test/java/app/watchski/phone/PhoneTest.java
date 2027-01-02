@@ -13,6 +13,7 @@ import android.content.Intent;
 import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
+import android.util.Base64;
 import android.os.Looper;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -37,6 +38,7 @@ public class PhoneTest {
 
     @Before
     public void setUp() {
+        Invite.forget();
         places = app.getSystemService(LocationManager.class);
         shadowOf(places).setProviderEnabled(LocationManager.GPS_PROVIDER, true);
     }
@@ -105,5 +107,57 @@ public class PhoneTest {
         WebView web = (WebView) ((android.view.ViewGroup) ((android.view.ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
         assertEquals(MainActivity.HOME + "index.html", shadowOf(web).getLastLoadedUrl());
         assertFalse(web.getSettings().getAllowFileAccess());
+    }
+
+    private static Uri invite(String site) {
+        String o = "{\"site\":\"" + site + "\",\"id\":\"ABCDEFGH\",\"key\":\"22222222222222222222222222222222\"}";
+        return Uri.parse("tomamuski://share?c=" + Uri.encode(Base64.encodeToString(o.getBytes(), Base64.NO_WRAP)));
+    }
+
+    @Test
+    public void trustsOnlyPlainSecureAddresses() {
+        assertEquals("ski.example.workers.dev", Invite.of(invite("https://ski.example.workers.dev")).host);
+        assertEquals("ski.example.com", Invite.of(invite("https://SKI.example.com/")).host);
+        for (String bad : new String[] {"http://ski.example.com", "https://ski.example.com:8443", "https://me@ski.example.com", "https://ski.example.com/x", "https://ski.example.com?a=1", "https://ski.example.com#a", "https://127.0.0.1", "https://localhost", "javascript:alert(1)", "https://a b.com", ""}) assertNull(bad, Invite.of(invite(bad)));
+        for (String bad : new String[] {"tomamuski://share", "tomamuski://share?c=%%%", "tomamuski://share?c=e30", "https://share?c=e30", "tomamuski:share"}) assertNull(bad, Invite.of(Uri.parse(bad)));
+        assertTrue(Invite.of(invite("https://sk\u0456.example.com")).host.startsWith("xn--")); // a look-alike letter
+    }
+
+    @Test
+    public void aLinkIsOnlyAQuestion() throws InterruptedException {
+        Intent link = new Intent(Intent.ACTION_VIEW, invite("https://ski.example.invalid")).setPackage(app.getPackageName());
+        assertEquals(1, app.getPackageManager().queryIntentActivities(link, 0).size());
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity.Bridge b = c.get().new Bridge();
+        assertTrue(b.share(), b.share().contains("\"linked\":\"\",\"asking\":\"\""));
+        c.newIntent(link);
+        assertTrue(b.share(), b.share().contains("\"asking\":\"ski.example.invalid\""));
+        assertFalse(b.share().contains("2222"));
+        assertFalse(Invite.share(app).linked());
+        b.linkAnswer(false);
+        assertTrue(b.share().contains("\"linked\":\"\",\"asking\":\"\""));
+        c.newIntent(link);
+        b.linkAnswer(true);
+        for (int i = 0; i < 100 && !Invite.share(app).linked(); i++) Thread.sleep(20);
+        assertTrue(b.share(), b.share().contains("\"linked\":\"ski.example.invalid\""));
+        assertFalse(Invite.share(app).sharing());
+        assertFalse(b.share().contains("2222"));
+        c.newIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("tomamuski://share?c=e30")));
+        assertTrue(b.share().contains("\"odd\":true"));
+        c.pause().stop().destroy();
+    }
+
+    @Test
+    public void theNotificationSaysWhenThePositionIsShared() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION);
+        SkiService.start(app);
+        Invite.share(app).link("https://ski.example.invalid", "ABCDEFGH", "22222222222222222222222222222222");
+        Invite.share(app).on(SkiService.recording(app), System.currentTimeMillis());
+        ServiceController<SkiService> s = Robolectric.buildService(SkiService.class, shadowOf(app).getNextStartedService()).create().startCommand(0, 1);
+        String text = shadowOf(s.get()).getLastForegroundNotification().extras.getString("android.text");
+        assertEquals(app.getString(app.watchski.R.string.note_share), text);
+        s.destroy();
+        Invite.share(app).unlink(null);
+        SkiService.stop(app);
     }
 }

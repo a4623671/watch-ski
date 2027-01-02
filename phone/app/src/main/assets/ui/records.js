@@ -1,4 +1,5 @@
 // Past days: a list, and one day with its map, its times and every run and lift.
+import { promise } from './share.js'
 import { createMapView } from '../ski/mapview.js'
 import { map, readDay, demoDay } from './engine.js'
 import { named } from '../ski/names.js'
@@ -26,7 +27,7 @@ export function mountRecords(root, { prefs, save, ask, day: first }) {
     root.className = 'screen records'
     demo = demo || demoDay()
     const days = phone.days().filter((d) => d.size > 200).sort((a, b) => (a.day < b.day ? 1 : -1))
-    root.innerHTML = `<header class="big"><h1>紀錄</h1></header>${days.length ? days.map((d) => row(d.day, sumOf(d), dayName(d.day))).join('') : '<p class="empty">還沒有滑雪紀錄。到雪場後，在「滑雪」按開始紀錄，每一趟都會存在這裡。</p>'}<h2 class="sec">先看看會長什麼樣子</h2>${row('demo', demo.summary(), '示範的一天', '<em class="tag">假資料</em>')}<p class="foot">紀錄只存在這支手機裡，不會上傳。</p>`
+    root.innerHTML = `<header class="big"><h1>紀錄</h1></header>${days.length ? days.map((d) => row(d.day, sumOf(d), dayName(d.day))).join('') : '<p class="empty">還沒有滑雪紀錄。到雪場後，在「滑雪」按開始紀錄，每一趟都會存在這裡。</p>'}<h2 class="sec">先看看會長什麼樣子</h2>${row('demo', demo.summary(), '示範的一天', '<em class="tag">假資料</em>')}<p class="foot">${promise(phone.share())}</p>`
     root.scrollTop = 0
   }
   function detail(id) {
