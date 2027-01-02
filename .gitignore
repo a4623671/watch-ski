@@ -7,3 +7,7 @@ phone/local.properties
 *.keystore
 *.p12
 .env
+
+test/device/made/
+test/device/out/
+phone/app/src/debug/res/raw/

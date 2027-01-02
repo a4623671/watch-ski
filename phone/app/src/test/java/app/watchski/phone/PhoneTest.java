@@ -13,9 +13,12 @@ import android.content.Intent;
 import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
+import android.util.Base64;
 import android.os.Looper;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+
+import app.watchski.R;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -37,6 +40,7 @@ public class PhoneTest {
 
     @Before
     public void setUp() {
+        Invite.forget();
         places = app.getSystemService(LocationManager.class);
         shadowOf(places).setProviderEnabled(LocationManager.GPS_PROVIDER, true);
     }
@@ -105,5 +109,161 @@ public class PhoneTest {
         WebView web = (WebView) ((android.view.ViewGroup) ((android.view.ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
         assertEquals(MainActivity.HOME + "index.html", shadowOf(web).getLastLoadedUrl());
         assertFalse(web.getSettings().getAllowFileAccess());
+    }
+
+    private static Uri invite(String site) {
+        String o = "{\"site\":\"" + site + "\",\"id\":\"ABCDEFGH\",\"key\":\"22222222222222222222222222222222\"}";
+        return Uri.parse("tomamuski://share?c=" + Uri.encode(Base64.encodeToString(o.getBytes(), Base64.NO_WRAP)));
+    }
+
+    @Test
+    public void trustsOnlyPlainSecureAddresses() {
+        assertEquals("ski.example.workers.dev", Invite.of(invite("https://ski.example.workers.dev")).host);
+        assertEquals("ski.example.com", Invite.of(invite("https://SKI.example.com/")).host);
+        for (String bad : new String[] {"http://ski.example.com", "https://ski.example.com:8443", "https://me@ski.example.com", "https://ski.example.com/x", "https://ski.example.com?a=1", "https://ski.example.com#a", "https://127.0.0.1", "https://localhost", "javascript:alert(1)", "https://a b.com", ""}) assertNull(bad, Invite.of(invite(bad)));
+        for (String bad : new String[] {"tomamuski://share", "tomamuski://share?c=%%%", "tomamuski://share?c=e30", "https://share?c=e30", "tomamuski:share"}) assertNull(bad, Invite.of(Uri.parse(bad)));
+        assertTrue(Invite.of(invite("https://sk\u0456.example.com")).host.startsWith("xn--")); // a look-alike letter
+    }
+
+    @Test
+    public void aLinkIsOnlyAQuestion() throws InterruptedException {
+        Intent link = new Intent(Intent.ACTION_VIEW, invite("https://ski.example.invalid")).setPackage(app.getPackageName());
+        assertEquals(1, app.getPackageManager().queryIntentActivities(link, 0).size());
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity.Bridge b = c.get().new Bridge();
+        assertTrue(b.share(), b.share().contains("\"linked\":\"\",\"asking\":\"\""));
+        c.newIntent(link);
+        assertTrue(b.share(), b.share().contains("\"asking\":\"ski.example.invalid\""));
+        assertFalse(b.share().contains("2222"));
+        assertFalse(Invite.share(app).linked());
+        b.linkAnswer(false);
+        assertTrue(b.share().contains("\"linked\":\"\",\"asking\":\"\""));
+        c.newIntent(link);
+        b.linkAnswer(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        for (int i = 0; i < 100 && !Invite.share(app).linked(); i++) Thread.sleep(20);
+        assertTrue(b.share(), b.share().contains("\"linked\":\"ski.example.invalid\""));
+        assertFalse(Invite.share(app).sharing());
+        assertFalse(b.share().contains("2222"));
+        c.newIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("tomamuski://share?c=e30")));
+        assertTrue(b.share().contains("\"odd\":true"));
+        c.pause().stop().destroy();
+    }
+
+    private static Uri open(String site, String hash) {
+        return Uri.parse("tomamuski://open?c=" + Uri.encode(Base64.encodeToString(("{\"site\":\"" + site + "\",\"hash\":\"" + hash + "\"}").getBytes(), Base64.NO_WRAP)));
+    }
+
+    @Test
+    public void readsInvitationsAlsoWhenPasted() {
+        Invite i = Invite.of(open("https://ski.example.com", "ABCDE23456"));
+        assertEquals("ski.example.com ABCDE23456 null", i.host + " " + i.hash + " " + i.key);
+        assertEquals("move=ABC", Invite.of(open("https://ski.example.com", "move=ABC")).hash);
+        for (String bad : new String[] {"a b", "a\\u0027);x(\\u0027", "<b>", "a/b"}) assertNull(bad, Invite.of(open("https://ski.example.com", bad)));
+        assertEquals("ABCDE23456", Invite.pasted("\u4e00\u8d77\u6ed1\u96ea https://ski.example.com/#ABCDE23456\u3002\u5feb\u4f86").hash);
+        assertEquals("", Invite.pasted("https://ski.example.com").hash);
+        for (String bad : new String[] {null, "", "hello", "http://ski.example.com/#ABC", "https://ski.example.com/x#ABC", "https://10.0.0.1/#ABC"}) assertNull(bad, Invite.pasted(bad));
+    }
+
+    @Test
+    public void theGroupsPageGetsNoWayIn() {
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        android.widget.FrameLayout root = new android.widget.FrameLayout(c.get());
+        int[] heard = new int[2];
+        Group g = new Group(c.get(), root, new Group.Ears() {
+            @Override
+            public void changed() {
+            }
+
+            @Override
+            public void connect(Invite i) {
+                heard[0]++;
+            }
+
+            @Override
+            public void ski() {
+                heard[1]++;
+            }
+        });
+        g.show(50);
+        assertNull(g.view()); // no page before the owner agreed to one
+        g.join("ski.example.com", "ABCDE23456");
+        assertEquals("https://ski.example.com/#ABCDE23456", shadowOf(g.view()).getLastLoadedUrl());
+        assertNull(shadowOf(g.view()).getJavascriptInterface("Phone"));
+        assertFalse(g.view().getSettings().getAllowFileAccess());
+        assertTrue(g.view().getSettings().getUserAgentString().contains("TomamuSki/"));
+        assertFalse(g.go(Uri.parse("https://ski.example.com/demo.html"), true, true));
+        for (String bad : new String[] {"http://ski.example.com/", "https://ski.example.com:444/", "https://other.example.com/", "file:///data/x", "content://x/y", "intent://x#Intent;end", "javascript:1"}) assertTrue(bad, g.go(Uri.parse(bad), true, false));
+        shadowOf(app).clearNextStartedActivities();
+        g.go(Uri.parse("https://other.example.com/"), true, false); // by itself: nowhere
+        assertNull(shadowOf(app).getNextStartedActivity());
+        g.go(Uri.parse("https://other.example.com/"), true, true); // pressed: in the browser
+        assertEquals("https://other.example.com/", shadowOf(app).getNextStartedActivity().getDataString());
+        g.go(invite("https://other.example.com"), true, false); // another group's key
+        assertEquals(0, heard[0]);
+        g.go(invite("https://ski.example.com"), false, false); // from a frame inside
+        assertEquals(0, heard[0]);
+        g.go(invite("https://ski.example.com"), true, false);
+        g.go(Uri.parse("tomamuski://ski"), true, false);
+        assertEquals(1, heard[0]);
+        assertEquals(1, heard[1]);
+        assertEquals(404, g.new Pages().shouldInterceptRequest(g.view(), new Ask("https://other.example.com/x.js")).getStatusCode());
+        assertNull(g.new Pages().shouldInterceptRequest(g.view(), new Ask("https://ski.example.com/app.js")));
+        g.forget();
+        assertEquals("", g.host());
+        assertNull(g.view());
+        c.pause().stop().destroy();
+    }
+
+    private static final class Ask implements android.webkit.WebResourceRequest {
+        private final Uri url;
+
+        Ask(String url) {
+            this.url = Uri.parse(url);
+        }
+
+        @Override
+        public Uri getUrl() {
+            return url;
+        }
+
+        @Override
+        public boolean isForMainFrame() {
+            return false;
+        }
+
+        @Override
+        public boolean isRedirect() {
+            return false;
+        }
+
+        @Override
+        public boolean hasGesture() {
+            return false;
+        }
+
+        @Override
+        public String getMethod() {
+            return "GET";
+        }
+
+        @Override
+        public java.util.Map<String, String> getRequestHeaders() {
+            return java.util.Map.of();
+        }
+    }
+
+    @Test
+    public void theNotificationSaysWhenThePositionIsShared() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION);
+        SkiService.start(app);
+        Invite.share(app).link("https://ski.example.invalid", "ABCDEFGH", "22222222222222222222222222222222");
+        Invite.share(app).on(SkiService.recording(app), System.currentTimeMillis());
+        ServiceController<SkiService> s = Robolectric.buildService(SkiService.class, shadowOf(app).getNextStartedService()).create().startCommand(0, 1);
+        String text = shadowOf(s.get()).getLastForegroundNotification().extras.getString("android.text");
+        assertEquals(app.getString(R.string.note_share), text);
+        s.destroy();
+        Invite.share(app).unlink(null);
+        SkiService.stop(app);
     }
 }

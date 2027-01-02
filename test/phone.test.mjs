@@ -183,6 +183,19 @@ test('the parts to try by hand can be done, and go wrong when they should', () =
   assert.ok(run('s2', [[10, 5.5], [27, 4]])[0].done)
 })
 
+test('sharing: nothing to see without a linked page, a question with every recording, always a way to stop', async () => {
+  globalThis.window = globalThis.window || {}
+  const { strip, promise } = await import('../phone/app/src/main/assets/ui/share.js')
+  const s = { linked: '', on: false, until: 0, last: 0, note: '' }
+  assert.equal(strip(s, { live: true, asked: false }), '')
+  assert.match(promise(s), /不會上傳/)
+  const l = { ...s, linked: 'ski.example.com' }
+  assert.doesNotMatch(promise(l), /不會上傳/)
+  assert.match(strip(l, { live: true, asked: false }), /data-do="sharenot".*data-do="shareon"/s)
+  assert.doesNotMatch(strip(l, { live: false, asked: false }), /shareon/)
+  for (const v of [{ until: 0 }, { until: Date.now() + 1e6, last: Date.now() }, { until: Date.now() + 1e6, last: Date.now() - 1e6 }]) assert.match(strip({ ...l, on: true, ...v }, { live: true, asked: true }), /data-do="shareoff"/)
+})
+
 test('lessons: the snow and the trees go the other way than the rider, and as far; what lies behind stays behind', async () => {
   const T = await import('../phone/app/src/main/assets/lib/three.js')
   const { TILE, snowAt, treeAt } = await import('../phone/app/src/main/assets/teach/past.js')

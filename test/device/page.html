@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;font:18px system-ui;background:#fff}header{background:#17858b;color:#fff;padding:14px;position:sticky;top:0}main{padding:14px}button,a,input{display:block;margin:12px 0;font:inherit}footer{position:fixed;bottom:0;left:0;right:0;background:#ffcf4a;padding:6px;text-align:center}</style>
+<header>測試用的團（不是真的網頁）</header><main><p id="who">還沒加入</p><input id="name" placeholder="名字"><input id="pic" type="file" accept="image/*"><a id="away" href="https://other.example.com/">別的網站</a><p id="said"></p></main><footer>最下面一行</footer>
+<script>
+const b64 = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o))))
+window.saw = { hash: location.hash, app: /TomamuSki\//.test(navigator.userAgent), bridge: typeof window.Phone, said: [] }
+let me = localStorage.getItem('me') || ''
+if (location.hash === '#ABCDE23456') { me = 'ABCDEFGH'; localStorage.setItem('me', me) }
+document.getElementById('who').textContent = me ? '已加入' : '還沒加入'
+let once = false
+window.skiApp = (o) => { saw.said.push(o); document.getElementById('said').textContent = JSON.stringify(o); if (me && o.linked !== me && !once) { once = true; location.href = 'tomamuski://share?c=' + encodeURIComponent(b64({ site: location.origin, id: me, key: '2'.repeat(32) })) } }
+window.skiBack = () => { const was = saw.card; saw.card = false; return Boolean(was) }
+document.getElementById('pic').onchange = (e) => { saw.picked = e.target.files.length && e.target.files[0].size }
+</script></html>

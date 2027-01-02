@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the test build trusts the certificate that test/device makes for its stand-in page. -->
+    <application android:networkSecurityConfig="@xml/test_network" />
+</manifest>
