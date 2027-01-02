@@ -107,7 +107,7 @@ try {
   ok('sharing starts', await until(() => share.on))
   for (let i = 0; i < 22; i++) { adb('emu', 'geo', 'fix', String(142.621 + i * 1e-4), '43.07', '700', '9'); await wait(1000) }
   ok('rows arrive', await until(() => rows.length > 3), String(rows.length)); shot('6-sharing')
-  ok('the notification says so', sh('dumpsys notification --noredact').includes('分享位置中'))
+  ok('the notification says so', await until(() => sh('dumpsys notification --noredact').includes('分享位置中')))
   sh('input keyevent 223'); await wait(1500); const n = rows.length
   for (let i = 0; i < 24; i++) { adb('emu', 'geo', 'fix', String(142.624 + i * 1e-4), '43.07', '700', '9'); await wait(1000) }
   ok('also with the screen off', rows.length > n, `${n} ${rows.length}`)
@@ -130,7 +130,7 @@ try {
   ok('and may be left without a picture', await until(() => page('typeof saw.picked==="undefined"')))
   strangers = 0
   await page("location.href='/api/file/abc/day.gpx';1").catch(() => {})
-  ok("a file goes to the phone's own downloader", await until(() => strangers > 0 || sh('ls /sdcard/Download').includes('day.gpx'), 40000)) // which does not trust the made-up page, as it should
+  ok("a file goes to the phone's own downloader", await until(() => strangers > 0 || sh('ls /sdcard/Download').includes('day.gpx') || /providers\.downloads\/\.DownloadJobService/.test(sh('dumpsys jobscheduler')), 20000)) // it waits: the made-up net here is none that it trusts
   ok('and the page stays', await page("location.pathname==='/'"))
 
   sh(`am force-stop ${PKG}`); down = true; sh(`am start -W -n ${PKG}/.phone.MainActivity`)

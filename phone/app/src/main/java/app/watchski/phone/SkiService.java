@@ -25,6 +25,7 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import java.io.IOException;
@@ -51,7 +52,6 @@ public final class SkiService extends Service implements LocationListener, Senso
     private boolean running;
     private HandlerThread sender; // talks to the group's page, if there is one
     private Handler out;
-    private String shown = "";
     private final Runnable round = this::send;
 
     static SharedPreferences prefs(Context c) {
@@ -102,9 +102,11 @@ public final class SkiService extends Service implements LocationListener, Senso
 
     /** The notification always says whether the position is being shared. */
     private void renote() {
-        if (!running || noteText().equals(shown)) return;
-        shown = noteText();
-        getSystemService(NotificationManager.class).notify(NOTE, note(getString(R.string.note_title), shown, true));
+        if (!running) return;
+        NotificationManager all = getSystemService(NotificationManager.class);
+        String text = noteText();
+        for (StatusBarNotification n : all.getActiveNotifications()) // what is really up there: the system may drop a quick change
+            if (n.getId() == NOTE && !text.contentEquals(n.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT, ""))) all.notify(NOTE, note(getString(R.string.note_title), text, true));
     }
 
     private String noteText() {
@@ -123,8 +125,7 @@ public final class SkiService extends Service implements LocationListener, Senso
         NotificationManager notes = getSystemService(NotificationManager.class);
         notes.createNotificationChannel(new NotificationChannel("ski", getString(R.string.channel), NotificationManager.IMPORTANCE_LOW));
         try {
-            shown = noteText();
-            startForeground(NOTE, note(getString(R.string.note_title), shown, true), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            startForeground(NOTE, note(getString(R.string.note_title), noteText(), true), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         } catch (RuntimeException e) { // the system does not let it come back by itself: ask the skier to open the app
             Log.w(TAG, "not allowed to start: " + e.getClass().getSimpleName());
             notes.notify(LOST, note(getString(R.string.lost_title), getString(R.string.lost_text), false));
