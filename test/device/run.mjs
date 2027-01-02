@@ -18,7 +18,7 @@ const until = async (f, ms = 20000) => { const end = Date.now() + ms; let v; let
 const shot = (n) => fs.writeFileSync(`${out}${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 }))
 
 // ---- the net as the emulator sees it: a proxy that knows two made-up hosts and nothing else
-const seen = []; const rows = []; const share = { on: false }; let down = false
+const seen = []; const rows = []; const share = { on: false }; let down = false; let strangers = 0
 const site = https.createServer({ key: fs.readFileSync(here + 'made/page.key'), cert: fs.readFileSync(here + 'made/page.pem') }, async (q, r) => {
   const b = []; for await (const c of q) b.push(c); const body = Buffer.concat(b).toString()
   seen.push(`${q.headers.host} ${q.method} ${q.url}`)
@@ -30,7 +30,7 @@ const site = https.createServer({ key: fs.readFileSync(here + 'made/page.key'), 
   if (q.url === '/api/track') { rows.push(...JSON.parse(body).rows.split('\n')); return json(day()) }
   if (q.url === '/api/file/abc/day.gpx') { r.writeHead(200, { 'content-type': 'application/gpx+xml', 'content-disposition': 'attachment' }); return r.end('<gpx/>') }
   r.writeHead(404); r.end()
-}).listen(0)
+}).on('tlsClientError', () => { strangers++ }).listen(0)
 const proxy = http.createServer((q, r) => { r.writeHead(502); r.end() }).on('connect', (q, c) => {
   if (down || !/^(ski|other)\.example\.com:443$/.test(q.url)) return c.end('HTTP/1.1 502 no\r\n\r\n')
   const s = net.connect(site.address().port, '127.0.0.1', () => { c.write('HTTP/1.1 200 ok\r\n\r\n'); s.pipe(c); c.pipe(s) }); s.on('error', () => c.destroy()); c.on('error', () => s.destroy())
@@ -44,7 +44,7 @@ async function views() {
   return (await fetch('http://127.0.0.1:9333/json')).json()
 }
 const own = 'appassets.androidplatform.net'
-async function run(where, code, pressed = true) {
+async function run(where, code, pressed = false) {
   const v = (await views()).find((t) => t.type === 'page' && t.url.includes(where))
   if (!v) throw new Error('no page ' + where)
   const ws = new WebSocket(v.webSocketDebuggerUrl)
@@ -88,7 +88,7 @@ try {
   const front = () => sh('dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -1')
   await run('ski.example.com', "location.href='https://other.example.com/?by=itself';1", false).catch(() => {}); await wait(1500)
   ok('the page cannot leave by itself', await page("location.host") === 'ski.example.com' && front().includes(PKG), front())
-  await page("document.getElementById('away').click();1").catch(() => {})
+  await run('ski.example.com', "document.getElementById('away').click();1", true).catch(() => {})
   ok('a link that is pressed opens the browser', await until(() => !front().includes(PKG)), front())
   sh(`am start -W -n ${PKG}/.phone.MainActivity`); await wait(1500); ok('and the page is still there', await until(() => page("document.visibilityState==='visible'")))
 
@@ -119,17 +119,18 @@ try {
   ok('the page is as it was left', await until(() => page("document.visibilityState==='visible'&&saw.hash==='#ABCDE23456'")))
   await page("document.getElementById('name').focus();1"); await wait(500)
   const spot = await page("(()=>{const r=document.getElementById('name').getBoundingClientRect();return [r.left+40,r.top+r.height/2,devicePixelRatio]})()")
-  const top = Number((/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/.exec(sh('dumpsys window | grep -i "statusBars" || true')) || [0, 0])[1]) || 0
+  const top = Number((/(?:statusBars|STATUS_BAR)[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/.exec(sh('dumpsys window | grep -E "statusBars|STATUS_BAR" || true')) || [0, 0])[1]) || 0
   sh(`input tap ${Math.round(spot[0] * spot[2])} ${Math.round(spot[1] * spot[2] + top)}`); await wait(2500); shot('7-typing')
   const typing = await page('innerHeight'); ok('the keyboard does not cover the page', typing < size[1] - 60, `${typing} ${size[1]}`)
   sh('input keyevent 4'); await wait(1200)
-  await page("document.getElementById('pic').click();1"); await wait(3000); shot('8-picture')
+  await run('ski.example.com', "document.getElementById('pic').click();1", true); await wait(3000); shot('8-picture')
   const top2 = front()
   ok('the picture chooser opens', /documentsui|photopicker|intentresolver|ResolverActivity|PickActivity|GetContent/i.test(top2), top2)
   sh('input keyevent 4'); await wait(1500)
   ok('and may be left without a picture', await until(() => page('typeof saw.picked==="undefined"')))
+  strangers = 0
   await page("location.href='/api/file/abc/day.gpx';1").catch(() => {})
-  ok('a file is saved', await until(() => sh('ls /sdcard/Download').includes('day.gpx'), 30000))
+  ok("a file goes to the phone's own downloader", await until(() => strangers > 0 || sh('ls /sdcard/Download').includes('day.gpx'), 40000)) // which does not trust the made-up page, as it should
   ok('and the page stays', await page("location.pathname==='/'"))
 
   sh(`am force-stop ${PKG}`); down = true; sh(`am start -W -n ${PKG}/.phone.MainActivity`)
@@ -139,7 +140,7 @@ try {
   down = false; await click('[data-go=group]')
   ok('and it comes back, still joined', await until(() => page("localStorage.getItem('me')==='ABCDEFGH'&&saw.hash===''")))
   await click('[data-go=learn]'); await wait(400); shot('10-learn')
-  await app("go('lesson',{id:'heel'});1"); await wait(4000); shot('11-lesson')
+  await app("go('lesson',{id:'heel'});1"); ok('a lesson plays', await until(() => app('!!(page.r&&page.r.p)'), 60000)); await wait(6000); shot('11-lesson')
   await click('[data-do=back]').catch(() => {})
   await app('Phone.groupForget();1')
   ok('removed: nothing is left', await until(() => app("JSON.parse(Phone.group()).site===''&&JSON.parse(Phone.share()).linked===''")))

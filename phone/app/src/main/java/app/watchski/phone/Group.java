@@ -54,6 +54,7 @@ final class Group {
     private WebView net;
     private String state = ""; // "", loading, ready, failed
     private boolean wanted; // its tab is open
+    private boolean front; // the app is on screen
     private int low; // px kept free for the app's own bar
     private boolean typing;
     private String told = ""; // whose sending the page last heard of
@@ -129,15 +130,20 @@ final class Group {
             p.bottomMargin = free;
             net.setLayoutParams(p);
         }
-        net.setVisibility(wanted && state.equals("ready") ? View.VISIBLE : View.GONE);
+        boolean on = wanted && state.equals("ready");
+        net.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on && front) net.onResume();
+        else if (!state.equals("loading")) net.onPause(); // out of sight the page closes its open line
     }
 
     void pause() {
+        front = false;
         if (net != null) net.onPause();
     }
 
     void resume() {
-        if (net != null) net.onResume();
+        front = true;
+        place();
     }
 
     void close() {
