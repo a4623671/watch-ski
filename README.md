@@ -1,6 +1,6 @@
 # Tomamu 滑雪
 
-這裡有兩個 App。手機版在 [phone/](phone/README.md)：雪道圖、滑行紀錄和 3D 滑雪教學，安裝檔是 [install/tomamu-ski-phone-0.1.0.apk](install/tomamu-ski-phone-0.1.0.apk)。下面是手錶版。
+這裡有兩個 App。手機版在 [phone/](phone/README.md)：雪道圖、滑行紀錄和 3D 滑雪教學，安裝檔是 [install/tomamu-ski-phone-0.2.0.apk](install/tomamu-ski-phone-0.2.0.apk)。下面是手錶版。
 
 ![手機版畫面](design/phone-screens.png)
 

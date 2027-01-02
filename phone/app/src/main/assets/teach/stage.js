@@ -1,9 +1,10 @@
 // Draws the rider, the board and the slope, and the marks that show where the force goes.
 import * as T from '../lib/three.js'
-import { BOARD, SLOPE, vec } from './body.js'
+import { BOARD, SKI, vec } from './body.js'
 
-const { V, add, sub, unit, mix, cross, dot } = vec
+const { V, add, sub, unit, mix, cross, dot, sum } = vec
 export const INK = { weight: 0x1f6bff, force: 0xff5a1f, toes: 0x0f9d58, bad: 0xe01b3c }
+const FLAT = 14 * (Math.PI / 180) // the slope the scene is built on; each lesson tips it to its own
 const LOOK = { jacket: 0x17858b, sleeve: 0x12767c, pants: 0x2c3654, boot: 0x1d2233, glove: 0x1d2233, helmet: 0xfdf7ea, goggles: 0x2a2f45, lens: 0xf4b63f, skin: 0xe7b694, board: 0xffcf4a, base: 0x39406a, high: 0x454c6b }
 const RING = 18
 
@@ -113,7 +114,7 @@ function boardGeometry() { // round ends that turn up, a waist in the middle, a 
   const rise = (x) => { const u = Math.abs(x) / (BOARD.len / 2); return u < 0.78 ? 0 : 0.055 * ((u - 0.78) / 0.22) ** 1.8 }
   for (const top of [0.014, 0.001]) for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
     const x = (i / nx - 0.5) * BOARD.len
-    pos.push(x, rise(x) + top, BOARD.half + half(x) * ((k / nz) * 2 - 1))
+    pos.push(x, rise(x) + top, half(x) * ((k / nz) * 2 - 1))
   }
   const row = nz + 1
   const base = (nx + 1) * row
@@ -131,7 +132,7 @@ function boardGeometry() { // round ends that turn up, a waist in the middle, a 
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3))
   const uv = []
-  for (let i = 0; i < pos.length / 3; i++) uv.push(pos[i * 3] / BOARD.len + 0.5, ((pos[i * 3 + 2] - BOARD.half) / 0.32 + 0.5) * 0.5 + (i >= pos.length / 6 ? 0 : 0.5))
+  for (let i = 0; i < pos.length / 3; i++) uv.push(pos[i * 3] / BOARD.len + 0.5, (pos[i * 3 + 2] / 0.32 + 0.5) * 0.5 + (i >= pos.length / 6 ? 0 : 0.5))
   g.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2))
   g.setIndex(at)
   g.computeVertexNormals()
@@ -176,6 +177,26 @@ function arrow(color) {
   return g
 }
 
+function skiGeometry() { // a narrow plank with a tip that turns up
+  const n = 40
+  const pos = []
+  const at = []
+  const L = SKI.len
+  const half = (u) => SKI.half * (1 + 0.28 * (2 * u - 1) ** 2) * (u > 0.9 ? Math.sqrt(Math.max(0, 1 - ((u - 0.9) / 0.1) ** 2)) : 1)
+  const rise = (u) => (u > 0.84 ? 0.1 * ((u - 0.84) / 0.16) ** 1.8 : 0)
+  for (const top of [0.018, 0.001]) for (let i = 0; i <= n; i++) for (const k of [-1, 0, 1]) { const u = i / n; pos.push((u - 0.46) * L, rise(u) + top, k * half(u)) }
+  const base = (n + 1) * 3
+  for (let i = 0; i < n; i++) {
+    for (const k of [0, 1]) { const a = i * 3 + k; at.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, base + a, base + a + 3, base + a + 1, base + a + 1, base + a + 3, base + a + 4) }
+    for (const k of [0, 2]) { const a = i * 3 + k; const b = a + 3; if (k) at.push(a, base + a, b, b, base + a, base + b); else at.push(a, b, base + a, b, base + b, base + a) }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3))
+  g.setIndex(at)
+  g.computeVertexNormals()
+  return g
+}
+
 const VIEWS = {
   side: { from: [-5.2, 1.5, 0.5], at: [0, 0.64, 0.02] },
   back: { from: [-1.0, 2.3, -5.0], at: [0, 0.62, 0.05] },
@@ -214,7 +235,7 @@ export function createStage(canvas, { shadows = true } = {}) {
 
   // ---- the slope: everything that slides past hangs on "hill"
   const hill = new T.Group()
-  hill.rotation.x = SLOPE
+  hill.rotation.x = FLAT
   scene.add(hill)
   const tex = snowTexture()
   const TILE = 2.4
@@ -223,11 +244,6 @@ export function createStage(canvas, { shadows = true } = {}) {
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   hill.add(ground)
-  // the scraped band the board leaves up the hill
-  const scrape = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshStandardMaterial({ color: 0xd5e2f1, roughness: 0.7, transparent: true, opacity: 0.85 }))
-  scrape.rotation.x = -Math.PI / 2
-  scrape.receiveShadow = true
-  hill.add(scrape)
   // trees and poles beside the run
   const moving = []
   const trunkM = solid(0x6b5347)
@@ -254,7 +270,7 @@ export function createStage(canvas, { shadows = true } = {}) {
     }
     const side = i % 2 ? 1 : -1
     g.userData = { x: side * (11 + rnd() * 15), z: rnd() * 60 }
-    g.rotation.x = -SLOPE
+    g.rotation.x = -FLAT
     hill.add(g)
     moving.push(g)
   }
@@ -264,7 +280,7 @@ export function createStage(canvas, { shadows = true } = {}) {
     pole.position.y = 0.6
     g.add(pole)
     g.userData = { x: i % 2 ? 4.6 : -5.2, z: i * 5 }
-    g.rotation.x = -SLOPE
+    g.rotation.x = -FLAT
     hill.add(g)
     moving.push(g)
   }
@@ -288,45 +304,43 @@ export function createStage(canvas, { shadows = true } = {}) {
   // ---- the rider
   const rider = new T.Group()
   scene.add(rider)
+  const basis = new T.Matrix4()
+  const place = (g, at, x, y, z) => { g.position.set(at.x, at.y, at.z); g.quaternion.setFromRotationMatrix(basis.makeBasis(v3(x), v3(y), v3(z))) }
+  const edgeLine = (parent, from, to, shape) => { // the metal edge, thick when it is pressed
+    const n = 40
+    const l = new Loft(n, new T.MeshBasicMaterial({ color: INK.force, transparent: true }))
+    const pts = Array.from({ length: n }, (_, i) => { const x = from + ((to - from) * i) / (n - 1); return V(x, 0.004, shape(x)) })
+    l.mesh.renderOrder = 18
+    l.mesh.castShadow = false
+    parent.add(l.mesh)
+    let was = -1
+    return (r, color, alpha) => {
+      l.mesh.visible = alpha > 0.02 && r > 0.001
+      if (!l.mesh.visible) return
+      l.mesh.material.opacity = alpha
+      l.mesh.material.color.setHex(color)
+      if (Math.abs(r - was) > 0.0005) { was = r; l.set(pts, Array(n).fill(r), Array(n).fill(r), V(0, 1, 0)) }
+    }
+  }
+  // the board and its bindings
   const { g: bg, half } = boardGeometry()
   const board = new T.Group()
   const plank = new T.Mesh(bg, new T.MeshStandardMaterial({ map: boardTexture(), roughness: 0.5, side: T.DoubleSide }))
   plank.castShadow = true
   board.add(plank)
   rider.add(board)
-  const edgeLine = (sign) => { // the metal edge, thick when it is pressed
-    const n = 40
-    const l = new Loft(n, new T.MeshBasicMaterial({ color: INK.force, transparent: true }))
-    const pts = Array.from({ length: n }, (_, i) => { const x = (i / (n - 1) - 0.5) * BOARD.len * 0.8; return V(x, 0.004, BOARD.half + sign * half(x)) })
-    l.mesh.renderOrder = 18
-    l.mesh.castShadow = false
-    board.add(l.mesh)
-    let was = -1
-    return (r, color, alpha) => {
-      l.mesh.visible = alpha > 0.02
-      l.mesh.material.opacity = alpha
-      l.mesh.material.color.setHex(color)
-      if (Math.abs(r - was) > 0.0005) { was = r; l.set(pts, Array(n).fill(r), Array(n).fill(r), V(0, 1, 0)) }
-    }
-  }
-  const heelEdge = edgeLine(-1)
-  const toeEdge = edgeLine(1)
+  const boardEdges = [edgeLine(board, -BOARD.len * 0.4, BOARD.len * 0.4, (x) => -half(x)), edgeLine(board, -BOARD.len * 0.4, BOARD.len * 0.4, half)] // heel, toe
 
   const bootM = solid(LOOK.boot, 0.7)
   const bindM = solid(LOOK.high, 0.6)
   const strapM = solid(0xf0718c, 0.6)
-  const feet = [BOARD.front, BOARD.back].map((deg, i) => { // fixed to the board, as in real life
+  const shell = solid(0xd9512c, 0.5)
+  const straps = [BOARD.front, BOARD.back].map((deg, i) => { // fixed to the board, as in real life
     const g = new T.Group()
-    g.position.set((i ? -1 : 1) * BOARD.stance, 0.014, BOARD.ankleIn)
+    g.position.set((i ? -1 : 1) * BOARD.stance, 0.014, -0.065)
     g.rotation.y = (deg * Math.PI) / 180
     const disc = new T.Mesh(new T.BoxGeometry(0.13, 0.018, 0.25), bindM)
     disc.position.set(0, 0.01, 0.06)
-    const sole = new T.Mesh(new T.SphereGeometry(1, 22, 16), bootM)
-    sole.scale.set(0.058, 0.052, 0.155)
-    sole.position.set(0, 0.062, 0.062)
-    const heel = new T.Mesh(new T.SphereGeometry(1, 18, 14), bootM)
-    heel.scale.set(0.054, 0.066, 0.07)
-    heel.position.set(0, 0.07, -0.012)
     const high = new T.Mesh(new T.CylinderGeometry(0.078, 0.062, 0.25, 16, 1, true, Math.PI * 0.62, Math.PI * 0.76), new T.MeshStandardMaterial({ color: LOOK.high, roughness: 0.55, side: T.DoubleSide }))
     high.position.set(0, 0.155, 0.01)
     high.rotation.x = 0.2
@@ -336,9 +350,43 @@ export function createStage(canvas, { shadows = true } = {}) {
     const ankle = new T.Mesh(new T.TorusGeometry(0.064, 0.012, 8, 18, Math.PI), strapM)
     ankle.position.set(0, 0.085, 0.045)
     ankle.rotation.x = 0.55
-    for (const m of [disc, sole, heel, high, toe, ankle]) { m.castShadow = true; g.add(m) }
+    for (const m of [disc, high, toe, ankle]) { m.castShadow = true; g.add(m) }
     board.add(g)
+    return [toe, ankle]
+  })
+  const boots = [0, 1].map(() => { // soft boots, the sole's middle under the ankle
+    const g = new T.Group()
+    const sole = new T.Mesh(new T.SphereGeometry(1, 22, 16), bootM)
+    sole.scale.set(0.058, 0.052, 0.155)
+    sole.position.set(0, -0.073, 0.062)
+    const heel = new T.Mesh(new T.SphereGeometry(1, 18, 14), bootM)
+    heel.scale.set(0.054, 0.066, 0.07)
+    heel.position.set(0, -0.065, -0.012)
+    for (const m of [sole, heel]) { m.castShadow = true; g.add(m) }
+    rider.add(g)
     return g
+  })
+  // the skis, each with a stiff boot
+  const skiM = [solid(0x17858b, 0.45), solid(0x17858b, 0.45)]
+  const skis = [0, 1].map((i) => {
+    const g = new T.Group()
+    const plank2 = new T.Mesh(skiGeometry(), skiM[i])
+    skiM[i].side = T.DoubleSide
+    plank2.castShadow = true
+    g.add(plank2)
+    const stripe = new T.Mesh(new T.BoxGeometry(0.34, 0.004, SKI.half * 1.5), solid(0xffcf4a, 0.5))
+    stripe.position.set(0.36, 0.02, 0)
+    const plate = new T.Mesh(new T.BoxGeometry(0.34, 0.03, 0.06), bindM)
+    plate.position.set(-0.01, 0.032, 0)
+    const foot = new T.Mesh(new T.SphereGeometry(1, 22, 16), shell)
+    foot.scale.set(0.158, 0.056, 0.054)
+    foot.position.set(0.03, 0.09, 0)
+    const back = new T.Mesh(new T.SphereGeometry(1, 18, 14), shell)
+    back.scale.set(0.07, 0.075, 0.055)
+    back.position.set(-0.05, 0.1, 0)
+    for (const m of [stripe, plate, foot, back]) { m.castShadow = true; g.add(m) }
+    rider.add(g)
+    return { g, edges: [edgeLine(g, -SKI.len * 0.42, SKI.len * 0.38, () => -SKI.half), edgeLine(g, -SKI.len * 0.42, SKI.len * 0.38, () => SKI.half)] } // left, right
   })
 
   const N = 13
@@ -351,10 +399,11 @@ export function createStage(canvas, { shadows = true } = {}) {
   const ball = (r, m, sx = 1, sy = 1, sz = 1) => { const b = new T.Mesh(new T.SphereGeometry(r, 26, 18), m); b.scale.set(sx, sy, sz); b.castShadow = true; rider.add(b); return b }
   const gloveM = solid(LOOK.glove, 0.8)
   const mitts = [0, 1].map(() => ball(0.052, gloveM, 1, 0.8, 1.35))
+  const poles = [0, 1].map(() => { const g = new T.Group(); const m = new T.Mesh(new T.CylinderGeometry(0.0085, 0.0065, 1, 8), solid(0x2c3654, 0.4)); m.position.y = -0.5; m.castShadow = true; const b = new T.Mesh(new T.CylinderGeometry(0.04, 0.05, 0.012, 12), solid(0xf0718c, 0.6)); b.position.y = -0.94; g.add(m, b); rider.add(g); return g })
   const head = new T.Group()
   {
-    const shell = new T.Mesh(new T.SphereGeometry(0.128, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.64), solid(LOOK.helmet, 0.45))
-    shell.scale.set(0.94, 1.04, 1.1)
+    const shellH = new T.Mesh(new T.SphereGeometry(0.128, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.64), solid(LOOK.helmet, 0.45))
+    shellH.scale.set(0.94, 1.04, 1.1)
     const face = new T.Mesh(new T.SphereGeometry(0.104, 24, 18), solid(LOOK.skin, 0.8))
     face.position.set(0, -0.022, 0.02)
     const frame = new T.Mesh(new T.CylinderGeometry(0.123, 0.123, 0.074, 28, 1, true, -1.15, 2.3), new T.MeshStandardMaterial({ color: LOOK.goggles, roughness: 0.5, side: T.DoubleSide }))
@@ -366,9 +415,53 @@ export function createStage(canvas, { shadows = true } = {}) {
     const scarf = new T.Mesh(new T.TorusGeometry(0.068, 0.036, 10, 22), solid(0xf0718c, 0.95))
     scarf.rotation.x = Math.PI / 2
     scarf.position.set(0, -0.125, 0.0)
-    for (const m of [shell, face, frame, lens, scarf]) { m.castShadow = true; head.add(m) }
+    for (const m of [shellH, face, frame, lens, scarf]) { m.castShadow = true; head.add(m) }
   }
   rider.add(head)
+
+  // ---- what the board or the skis have swept, drawn from where they have been
+  const PAST = 110
+  const tracks = [0, 1].map(() => {
+    const pos = new Float32Array((PAST + 1) * 6)
+    const at = []
+    for (let i = 0; i < PAST; i++) { const a = i * 2; at.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a, a + 2, a + 1, a + 1, a + 2, a + 3) } // both ways round, so that it is lit from above however it curls
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.BufferAttribute(pos, 3))
+    g.setAttribute('normal', new T.BufferAttribute(new Float32Array(pos.length), 3))
+    g.setIndex(at)
+    const m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0xd0deef, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+    m.frustumCulled = false
+    m.receiveShadow = true
+    rider.add(m)
+    return { pos, g, m }
+  })
+  function paintTrack(k, list, f) { // list: [[a, b], ...] newest first, points in the snow
+    const t = tracks[k]
+    t.m.visible = list.length > 1
+    if (!t.m.visible) return
+    const nn = t.g.attributes.normal.array
+    for (let i = 0; i <= PAST; i++) {
+      const q = list[Math.min(i, list.length - 1)]
+      for (const e of [0, 1]) { const p = add(q[e], f.n, 0.003); const o = i * 6 + e * 3; t.pos[o] = p.x; t.pos[o + 1] = p.y; t.pos[o + 2] = p.z; nn[o] = f.n.x; nn[o + 1] = f.n.y; nn[o + 2] = f.n.z }
+    }
+    t.g.attributes.position.needsUpdate = true
+    t.g.attributes.normal.needsUpdate = true
+  }
+
+  // ---- a chair of the lift
+  const chair = new T.Group()
+  {
+    const metal = solid(0x5b6b86, 0.5)
+    const pad = solid(0x2c3654, 0.8)
+    const put = (g, x, y, z, rx = 0) => { const m = new T.Mesh(g, rx === null ? metal : pad); m.position.set(x, y, z); if (rx) m.rotation.x = rx; m.castShadow = true; chair.add(m) }
+    put(new T.BoxGeometry(1.15, 0.05, 0.44), 0, 0, 0.02, 0.0001)
+    put(new T.BoxGeometry(1.15, 0.42, 0.05), 0, 0.26, -0.22, -0.16)
+    for (const x of [-0.6, 0.6]) put(new T.BoxGeometry(0.035, 0.95, 0.035), x, 0.44, -0.2, null)
+    put(new T.BoxGeometry(1.24, 0.035, 0.035), 0, 0.92, -0.2, null)
+    put(new T.BoxGeometry(0.05, 1.5, 0.05), 0, 1.65, -0.2, null)
+  }
+  chair.visible = false
+  rider.add(chair)
 
   // ---- marks
   const marks = new T.Group()
@@ -378,10 +471,7 @@ export function createStage(canvas, { shadows = true } = {}) {
   ring.renderOrder = 21; weight.renderOrder = 22
   const dots = Array.from({ length: 12 }, () => { const d = new T.Mesh(new T.SphereGeometry(0.0145, 12, 10), weight.material); d.renderOrder = 21; marks.add(d); return d })
   marks.add(ring, weight)
-  const press = [arrow(INK.force), arrow(INK.force)]
-  const toes = [arrow(INK.toes), arrow(INK.toes)]
-  const brake = arrow(INK.force)
-  for (const a of [...press, ...toes, brake]) marks.add(a)
+  const pool = Object.fromEntries(Object.keys(INK).map((k) => [k, Array.from({ length: 4 }, () => { const a = arrow(INK[k]); marks.add(a); a.visible = false; return a })]))
 
   // ---- snow that flies when the edge bites
   const FLAKES = 260
@@ -393,14 +483,16 @@ export function createStage(canvas, { shadows = true } = {}) {
   flakes.frustumCulled = false
   rider.add(flakes)
   let next = 0
-  function spray(dt, f, v, bite) {
-    const count = v > 0.12 ? Math.min(10, Math.round(v * bite * 7 * Math.min(2, dt * 60))) : 0
+  // lines: where the snow is pushed, [[a, b], ...]; push: the way it goes, in m/s
+  function spray(dt, f, lines, push, bite) {
+    const v = Math.sqrt(dot(push, push))
+    const count = v > 0.12 && lines.length ? Math.min(10, Math.round(v * bite * 7 * Math.min(2, dt * 60))) : 0
     for (let i = 0; i < count; i++) {
       const k = (next = (next + 1) % FLAKES)
-      const x = (rnd() - 0.5) * 1.25
-      const from = add(add(V(x, 0, 0), f.s, 0.01), f.n, 0.015)
+      const l = lines[i % lines.length]
+      const from = add(mix(l[0], l[1], rnd()), f.n, 0.015)
       fp[k * 3] = from.x; fp[k * 3 + 1] = from.y; fp[k * 3 + 2] = from.z
-      fv[k] = { v: add(add(V((rnd() - 0.5) * 0.5, 0, 0), f.s, v * (0.15 + rnd() * 0.7)), f.n, 0.35 + rnd() * (0.5 + bite * 0.9)), life: 0.55 }
+      fv[k] = { v: sum([push, 0.15 + rnd() * 0.7], [V(rnd() - 0.5, 0, rnd() - 0.5), 0.4], [f.n, 0.35 + rnd() * (0.5 + bite * 0.9)]), life: 0.55 }
     }
     for (let k = 0; k < FLAKES; k++) {
       const q = fv[k]
@@ -412,69 +504,101 @@ export function createStage(canvas, { shadows = true } = {}) {
     fg.attributes.position.needsUpdate = true
   }
 
-  const m4 = new T.Matrix4()
-  const state = { marks: true, size: [1, 1], view: 'side', fly: null, spots: {} }
+  const state = { marks: true, size: [1, 1], view: 'side', fly: null, arrows: [], body: [], slope: null }
 
-  function setPose(p, { v = 0, dist = 0, drift = 0, trail = 4, edgeDeg = 10, toeDir = 0, caught = false, heelPush = 0.6, sides = [0.5, 0.5] } = {}) {
-    const f = p.frame
-    m4.makeBasis(v3(f.along), v3(f.up), v3(f.across))
-    board.quaternion.setFromRotationMatrix(m4)
-    board.position.set(0, 0, 0)
+  function slope(theta) { // the trees stay upright whatever the hill does
+    if (Math.abs(theta - state.slope) < 1e-6) return
+    state.slope = theta
+    hill.rotation.x = theta
+    for (const g of moving) g.rotation.x = -theta
+  }
+
+  /**
+   * p: the body. go: { x, s } metres travelled across and down. lines: how hard each edge is pressed,
+   * board: { heel, toe, bad }, ski: [{ l, r }, { l, r }]. arrows: [{ from, to, ink, foot }]. tracks: see paintTrack.
+   */
+  function setPose(p, { go = { x: 0, s: 0 }, lines = {}, arrows = [], swept = [], seat: bench = null, ball: dot0 = true } = {}) {
+    slope(p.theta)
+    const isBoard = p.kind === 'board'
+    board.visible = isBoard
+    for (const s of skis) s.g.visible = !isBoard
+    for (const s of poles) s.visible = !isBoard && !p.noPoles
+    if (isBoard) {
+      place(board, p.frame.mid, p.frame.along, p.frame.up, p.frame.across)
+      straps[1].forEach((m) => { m.visible = Boolean(p.feet[1].strapped) })
+      boardEdges[0](0.008 + (lines.heel || 0) * 0.012, lines.bad === 'heel' ? INK.bad : INK.force, state.marks && lines.heel > 0.05 ? 1 : 0)
+      boardEdges[1](0.008 + (lines.toe || 0) * 0.012, lines.bad === 'toe' ? INK.bad : INK.force, state.marks && lines.toe > 0.05 ? 1 : 0)
+    } else {
+      p.skis.forEach((k, i) => {
+        place(skis[i].g, k.mid, k.along, k.up, cross(k.along, k.up))
+        const e = (lines.ski && lines.ski[i]) || {}
+        skis[i].edges[0](0.006 + (e.l || 0) * 0.012, e.bad ? INK.bad : INK.force, state.marks && e.l > 0.05 ? 1 : 0)
+        skis[i].edges[1](0.006 + (e.r || 0) * 0.012, e.bad ? INK.bad : INK.force, state.marks && e.r > 0.05 ? 1 : 0)
+      })
+    }
     for (const i of [0, 1]) {
-      const hip = add(p.hipsP[i], V(0, -0.015, 0))
-      const end = add(p.feet[i], unit(sub(p.knees[i], p.feet[i])), 0.1)
-      legs[i].set(through(hip, p.knees[i], end, N, 0.26), taper(N, [0.098, 0.094, 0.078, 0.076, 0.072]), taper(N, [0.104, 0.092, 0.08, 0.072, 0.074]), p.aim[i])
-      const shin = unit(sub(p.knees[i], p.feet[i]))
-      const at = (k) => add(p.feet[i], shin, k)
-      shafts[i].set([at(-0.045), at(0), at(0.06), at(0.12), at(0.16)], [0.05, 0.056, 0.061, 0.064, 0.064], [0.058, 0.062, 0.066, 0.068, 0.068], p.aim[i])
-      arms[i].set(through(add(add(p.shoulders[i], p.upT, -0.035), V(i ? 1 : -1, 0, 0), 0.05), p.elbows[i], p.hands[i], N, 0.3), taper(N, [0.046, 0.066, 0.057, 0.05, 0.044]), taper(N, [0.05, 0.068, 0.058, 0.05, 0.045]), V(0, 0.25, 1))
+      const f = p.feet[i]
+      boots[i].visible = isBoard
+      if (isBoard) { const z = unit(add(f.aim, f.up, -dot(f.aim, f.up))); place(boots[i], f.p, cross(f.up, z), f.up, z) }
+      const hip = add(p.hipsP[i], p.low, -0.015)
+      const shin = unit(sub(p.knees[i], f.p))
+      const end = add(f.p, shin, isBoard ? 0.1 : 0.17)
+      const ahead = unit(sum([f.aim, 1], [p.pelvis.f, 0.3]))
+      legs[i].set(through(hip, p.knees[i], end, N, 0.26), taper(N, [0.098, 0.094, 0.078, 0.076, 0.072]), taper(N, [0.104, 0.092, 0.08, 0.072, 0.074]), ahead)
+      const at = (k) => add(f.p, shin, k)
+      shafts[i].mesh.material = isBoard ? bootM : shell
+      const tall = isBoard ? [-0.045, 0, 0.06, 0.12, 0.16] : [-0.05, 0.02, 0.09, 0.17, 0.22]
+      shafts[i].set(tall.map(at), isBoard ? [0.05, 0.056, 0.061, 0.064, 0.064] : [0.052, 0.058, 0.062, 0.066, 0.064], isBoard ? [0.058, 0.062, 0.066, 0.068, 0.068] : [0.064, 0.068, 0.07, 0.072, 0.07], f.aim)
+      const inward = i ? 1 : -1
+      arms[i].set(through(sum([p.shoulders[i], 1], [p.upT, -0.035], [p.side, inward * 0.05]), p.elbows[i], p.hands[i], N, 0.3), taper(N, [0.046, 0.066, 0.057, 0.05, 0.044]), taper(N, [0.05, 0.068, 0.058, 0.05, 0.045]), sum([p.fwd, 1], [p.upT, 0.25]))
       const d = unit(sub(p.hands[i], p.elbows[i]))
       mitts[i].position.copy(v3(add(p.hands[i], d, 0.045)))
       mitts[i].quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), v3(d))
+      if (poles[i].visible) {
+        const grip = add(p.hands[i], d, 0.05)
+        const tip = p.poleTips ? p.poleTips[i] : sum([p.feet[i].p, 1], [p.frame.along, -0.62], [p.frame.side, (i ? -1 : 1) * 0.3], [p.frame.n, 0.05 - SKI.ankleUp])
+        const way = unit(sub(grip, tip))
+        poles[i].position.copy(v3(grip))
+        poles[i].quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v3(way))
+        poles[i].scale.set(1, p.poleTips ? Math.max(0.4, Math.sqrt(dot(sub(grip, tip), sub(grip, tip)))) : 1.12, 1)
+      }
     }
-    const low = unit(sub(p.waistP, p.hips))
-    seat.set([-0.1, -0.065, -0.03, 0.0, 0.03, 0.05, 0.07].map((k) => add(p.hips, low, k)), [0.085, 0.135, 0.158, 0.162, 0.152, 0.13, 0.1], [0.07, 0.098, 0.114, 0.116, 0.105, 0.09, 0.07], cross(V(1, 0, 0), low))
+    const low = p.low
+    seat.set([-0.1, -0.065, -0.03, 0.0, 0.03, 0.05, 0.07].map((k) => add(p.hips, low, k)), [0.085, 0.135, 0.158, 0.162, 0.152, 0.13, 0.1], [0.07, 0.098, 0.114, 0.116, 0.105, 0.09, 0.07], p.pelvis.f)
     const hem = add(p.hips, low, -0.03)
     const collar = add(p.neck, p.upT, 0.035)
-    jacket.set(through(hem, mix(p.waistP, mix(hem, p.neck, 0.45), 0.35), collar, 15, 0.45), taper(15, [0.192, 0.18, 0.165, 0.172, 0.19, 0.178, 0.08]), taper(15, [0.146, 0.134, 0.12, 0.122, 0.124, 0.108, 0.072]), p.fwd)
-    head.position.copy(v3(add(p.head, p.upT, 0.02)))
-    const nod = Math.atan2(p.head.z - p.neck.z, p.head.y - p.neck.y)
-    head.rotation.set(nod * 0.55 + 0.1, 0, 0)
+    jacket.set(through(hem, mix(p.waistP, mix(hem, p.neck, 0.45), 0.35), collar, 15, 0.45), taper(15, [0.192, 0.18, 0.165, 0.172, 0.19, 0.178, 0.08]), taper(15, [0.146, 0.134, 0.12, 0.122, 0.124, 0.108, 0.072]), unit(sum([p.fwd, 1], [p.pelvis.f, 0.6])))
+    const skull = cross(p.face.f, p.face.l)
+    place(head, add(p.head, skull, 0.02), p.face.l, skull, p.face.f)
+    chair.visible = Boolean(bench)
+    if (bench) place(chair, bench.at, cross(V(0, 1, 0), bench.ahead), V(0, 1, 0), bench.ahead)
 
     // marks
     const on = state.marks
     marks.visible = on
-    const steep = clamp((edgeDeg - 4) / 16, 0, 1)
-    heelEdge(0.008 + heelPush * 0.012, INK.force, on && !caught ? 1 : 0)
-    toeEdge(0.017, INK.bad, caught ? 1 : 0)
+    for (const m of [weight, ring, ...dots]) m.visible = dot0
     weight.position.copy(v3(p.com)); ring.position.copy(weight.position)
     dots.forEach((d, i) => d.position.copy(v3(mix(p.com, p.spot, (i + 1.6) / (dots.length + 1)))))
     ring.material.opacity = 0.95
-    for (const i of [0, 1]) {
-      const out = (i ? -1 : 1) * 0.085
-      const heel = add(add(add(p.feet[i], f.across, -BOARD.ankleIn - 0.02), f.up, -0.1), f.along, out)
-      press[i].userData.set(add(heel, f.up, 0.14 + heelPush * 0.2 * (sides[i] * 2)), heel, caught ? 0 : 1)
-      const tip = add(add(add(p.feet[i], f.across, 0.205), f.up, -0.085), f.along, out * 0.4)
-      const k = clamp(Math.abs(toeDir), 0, 1)
-      if (toeDir >= 0) toes[i].userData.set(tip, add(tip, f.up, 0.1 + k * 0.18), k > 0.06 ? 1 : 0)
-      else toes[i].userData.set(add(tip, f.up, 0.1 + k * 0.18), tip, k > 0.06 ? 1 : 0)
+    const used = { weight: 0, force: 0, toes: 0, bad: 0 }
+    for (const k of Object.keys(pool)) for (const a of pool[k]) a.visible = false
+    state.arrows = []
+    for (const a of arrows) {
+      const g = pool[a.ink][used[a.ink]++]
+      if (!g || (a.foot !== undefined && state.near !== undefined && state.near >= 0 && a.foot !== state.near)) continue
+      g.userData.set(a.from, a.to, 1)
+      if (g.visible && on) state.arrows.push(a)
     }
-    const slow = clamp(-p.acc / 2.6, 0, 1)
-    const b0 = add(add(V(0, 0, 0), f.s, -0.03), f.n, 0.03)
-    brake.userData.set(b0, add(b0, f.s, -(0.16 + slow * 0.62)), slow > 0.08 && !caught ? 1 : 0)
-    const near = state.near === undefined ? -1 : state.near
-    state.spots = {
-      weight: p.com, heel: add(add(p.feet[near < 0 ? 1 : near], f.across, -BOARD.ankleIn - 0.02), f.up, 0.1), toes: add(add(p.feet[near < 0 ? 0 : near], f.across, 0.205), f.up, 0.0), nose: add(add(V(0, 0, 0), f.along, 0.66), f.across, 0.12), toeEdge: add(V(0, 0, 0), f.across, 0.25),
-      knee: p.knees[0], hips: p.hips, eyes: p.head, brake: add(b0, f.s, -0.4), feet: p.feet, steep,
-    }
+    state.body = [p.head, mix(p.head, p.neck, 0.6), ...p.shoulders, p.waistP, p.hips, ...p.knees, ...p.feet.map((f) => f.p), ...p.hands, ...p.elbows]
+    state.joints = p
+    for (const k of [0, 1]) paintTrack(k, swept[k] || [], p.frame)
 
     // the hill slides past
-    tex.offset.y = ((dist / TILE) % 1 + 1) % 1
-    tex.offset.x = (((drift * (state.flip ? -1 : 1)) / TILE) % 1 + 1) % 1
-    for (const g of moving) { const z = (((g.userData.z - dist + 30) % 60) + 60) % 60 - 30; g.position.set(g.userData.x, 0, z) }
-    const long = clamp(trail, 0.02, 20)
-    scrape.scale.set(BOARD.len * 0.92, long, 1)
-    scrape.position.set(0, 0.004, -long / 2 + 0.01)
+    tex.offset.y = ((go.s / TILE) % 1 + 1) % 1
+    tex.offset.x = (((go.x * (state.flip ? -1 : 1)) / TILE) % 1 + 1) % 1
+    const near2 = (q) => (q.x - cam.position.x) ** 2 + (q.z - cam.position.z) ** 2 // nothing may stand right before the eye
+    const wrap = (v, half2) => (((v + half2) % (2 * half2)) + 2 * half2) % (2 * half2) - half2
+    for (const g of moving) { const x = g.userData.x - wrap(go.x * (state.flip ? -1 : 1), 400) * (g.userData.fix ? 0 : 1); g.position.set(x, 0, wrap(g.userData.z - go.s, 30)); g.visible = near2(g.position) > 30 }
   }
 
   function size() {
@@ -493,28 +617,41 @@ export function createStage(canvas, { shadows = true } = {}) {
     const g = VIEWS[name]
     state.view = name
     const at = new T.Vector3(...g.at)
-    const from = new T.Vector3(...g.from).sub(at).multiplyScalar(back()).add(at)
+    at.y += state.up || 0
+    at.z += state.pan || 0
+    const from = new T.Vector3(g.from[0], g.from[1] + (state.up || 0), g.from[2] + (state.pan || 0)).sub(at).multiplyScalar(back() * (state.zoom || 1)).add(at)
     if (state.flip && name !== 'side') from.x = -from.x
     if (quick) { cam.position.copy(from); turn.target.copy(at); state.fly = null; turn.update() } else state.fly = { p0: cam.position.clone(), t0: turn.target.clone(), from, at, k: 0 }
   }
   turn.addEventListener('start', () => { state.fly = null; if (state.onTurn) state.onTurn() })
 
-  function declutter() {
-    const d = cam.position.x - turn.target.x
-    const sideOn = Math.abs(d) > 0.8 * cam.position.distanceTo(turn.target)
-    const near = (d > 0) !== Boolean(state.flip) ? 0 : 1
-    for (const i of [0, 1]) for (const a of [press[i], toes[i]]) a.scale.setScalar(sideOn && i !== near ? 0.0001 : 1)
-    state.near = sideOn ? near : -1
-  }
   const probe = new T.Vector3()
+  const toCam = new T.Vector3()
+  function declutter() { // from the side the two feet cover each other: only the nearer one carries arrows
+    state.near = -1
+    const p = state.joints
+    if (!p) return
+    const line = sub(p.feet[0].p, p.feet[1].p)
+    toCam.copy(cam.position).sub(turn.target).normalize()
+    if (state.flip) toCam.x = -toCam.x
+    const k = (line.x * toCam.x + line.y * toCam.y + line.z * toCam.z) / (Math.sqrt(dot(line, line)) || 1)
+    if (Math.abs(k) > 0.8) state.near = k > 0 ? 0 : 1
+  }
+  const onPage = (p) => { probe.set(state.flip ? -p.x : p.x, p.y, p.z).project(cam); return { x: ((probe.x + 1) / 2) * state.size[0], y: ((1 - probe.y) / 2) * state.size[1] } }
   return {
-    setPose, view, size, spray, scene, cam, gl, turn,
+    setPose, view, size, spray, scene, cam, gl, turn, onPage,
     marks(on) { state.marks = on },
     mirror(on) { rider.scale.x = on ? -1 : 1; state.flip = on },
+    frame(o) { state.zoom = o && o.zoom; state.up = (o && o.up) || 0; state.pan = (o && o.z) || 0 },
     onTurn(f) { state.onTurn = f },
-    spots: () => state.spots,
-    // where a point of the rider is on the page, for the words beside it
-    onPage(p) { probe.set(state.flip ? -p.x : p.x, p.y, p.z).project(cam); return { x: ((probe.x + 1) / 2) * state.size[0], y: ((1 - probe.y) / 2) * state.size[1] } },
+    get near() { return state.near === undefined ? -1 : state.near },
+    // everything a word must not cover, as circles on the page
+    busy() {
+      const out = []
+      for (const a of state.arrows) for (let k = 0; k <= 6; k++) { const q = onPage(mix(a.from, a.to, k / 6)); out.push({ ...q, r: k > 3 ? 13 : 8, hard: 1 }) }
+      for (const p of state.body) out.push({ ...onPage(p), r: 15, hard: 0 })
+      return out
+    },
     draw(dt) {
       size()
       if (state.fly) {

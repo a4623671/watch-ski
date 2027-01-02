@@ -7,7 +7,7 @@ import { mountLearn } from './ui/learn.js'
 import { mountSettings } from './ui/settings.js'
 import { mountLesson } from './teach/player.js'
 
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 const NAV = [
   ['ski', '滑雪', '<path d="M3 19l6.5-12 4 7 2.5-4 5 9z"/>'],
   ['records', '紀錄', '<path d="M4 19V11M10 19V5M16 19v-6M21 19H2.5"/>'],
@@ -39,7 +39,7 @@ function open(where, opts = {}) {
   old.replaceWith(root)
   name = where
   const tools = { engine, prefs, save, ask, open, version: VERSION, ...opts }
-  page = where === 'ski' ? mountSki(root, tools) : where === 'records' ? mountRecords(root, tools) : where === 'learn' ? mountLearn(root, tools) : where === 'settings' ? mountSettings(root, tools) : mountLesson(root, { prefs: state, save, leave: () => open('learn'), still: opts.still })
+  page = where === 'ski' ? mountSki(root, tools) : where === 'records' ? mountRecords(root, tools) : where === 'learn' ? mountLearn(root, tools) : where === 'settings' ? mountSettings(root, tools) : mountLesson(root, { id: opts.id, prefs: state, save, leave: () => open('learn'), still: opts.still })
   app.querySelector('nav').hidden = where === 'lesson'
   app.querySelectorAll('nav button').forEach((b) => (b.dataset.go === where ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')))
   window.page = page

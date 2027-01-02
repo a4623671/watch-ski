@@ -2,6 +2,7 @@
 import { map, LEVELS } from './engine.js'
 import { phone } from './phone.js'
 import { LEVEL } from './words.js'
+import { named } from '../ski/names.js'
 
 export function mountSettings(root, { prefs, save, version }) {
   function paint() {
@@ -17,7 +18,7 @@ export function mountSettings(root, { prefs, save, version }) {
         <details><summary>紀錄還是中斷的話</summary><p>到手機的「設定」搜尋「後台耗電」，把這個 App 改成允許高耗電。</p><button data-do="settings" class="plain">打開手機的 App 設定</button></details></section>
       <h2 class="sec">推薦到哪個難度</h2>${pick('level', LEVELS.map((l) => [l, LEVEL[l]]), p.level || 2)}
       <h2 class="sec">單板站法</h2>${pick('front', [['left', '左腳在前'], ['right', '右腳在前']], p.front || 'left')}<p class="foot">不知道的話，想像在地板滑一小段：先踩出去的那隻腳通常在前。</p>
-      <h2 class="sec">回哪間飯店</h2>${pick('place', map.places.map((q, i) => [i, q.name]), p.place || 0)}
+      <h2 class="sec">回哪間飯店</h2>${pick('place', map.places.map((q, i) => [i, named(q)]), p.place || 0)}
       <h2 class="sec">關於</h2><p class="about">雪道和纜車的位置：© OpenStreetMap contributors（ODbL 1.0）。雪道編號、難度和纜車時間來自星野 TOMAMU 雪場官網，2027 年 1 月 2 日查的。</p><p class="about">這不是雪場的官方 App，也不是救援工具。請以現場的路標、繩索和巡邏員為準。</p><p class="about">版本 ${version}</p>`
   }
   root.onclick = (ev) => {

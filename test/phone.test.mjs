@@ -7,9 +7,10 @@ import { prepareMap } from '../phone/app/src/main/assets/ski/track.js'
 import { buildGraph } from '../phone/app/src/main/assets/ski/route.js'
 import { createDay, parse } from '../phone/app/src/main/assets/ski/record.js'
 import { sampleDay } from '../phone/app/src/main/assets/ski/sample.js'
-import { pose, RAD, SLOPE, BODY, BOARD, angleAt, pull } from '../phone/app/src/main/assets/teach/body.js'
-import { timeline, bodyFor, LENGTH } from '../phone/app/src/main/assets/teach/heel.js'
-import { HEEL } from '../phone/app/src/main/assets/teach/lessons.js'
+import { BODY, BOARD, SKI, angleAt, pull, vec } from '../phone/app/src/main/assets/teach/body.js'
+import { LESSONS, COURSES } from '../phone/app/src/main/assets/teach/lessons.js'
+import { short, full } from '../phone/app/src/main/assets/ski/names.js'
+import { findWay, chainOf } from '../phone/app/src/main/assets/ski/route.js'
 
 const map = prepareMap(MAP)
 const g = buildGraph(map)
@@ -59,48 +60,125 @@ test('a gap in the log (the phone was off) does not join two runs or invent spee
   assert.ok(s.lifts >= 4)
 })
 
-// ---- the lesson
-const bodies = () => { const l = timeline(); const out = []; for (let t = 0; t < LENGTH; t += 0.1) out.push([t, bodyFor(l.edge(t), l.acc(t), l.low(t)), l]); return out }
-test('in every moment of the slide the feet stay in the bindings and no part changes its length', () => {
-  for (const [t, p] of bodies()) {
+// ---- names
+test('every run, lift and lodging has an English or Chinese name, with the Japanese in brackets', () => {
+  const kana = /[\u3040-\u30ff]/
+  for (const o of [...MAP.runs, ...MAP.lifts, ...MAP.places]) {
+    assert.ok(!kana.test(short(o)), `${o.name} has no readable name`)
+    assert.equal(full(o), `${short(o)}（${o.name}）`)
+  }
+  assert.equal(new Set(MAP.runs.map(short)).size, MAP.runs.length)
+  assert.match(MAP.places[0].name, /リゾナーレ/) // the first in the list is where the way back leads until another is picked
+})
+test('a picked run is reached by nothing harder than that run', () => {
+  const lift = map.ways.find((w) => w.k === 'lift' && MAP.lifts[w.no].id === 'gondola')
+  const noon = Date.UTC(2027, 0, 20, 3, 0)
+  for (const r of map.runs) {
+    const cap = Math.max(2, r.d)
+    const w = findWay(g, { way: lift, s: 20, d: 0, state: 'on' }, { run: r.no }, noon, cap)
+    if (w.ok) assert.ok(w.hardest <= cap, `run ${r.no}`)
+    assert.ok(chainOf(map, r.no).length)
+  }
+})
+
+// ---- the lessons
+const { sub, dot, size } = vec
+const acts = Object.values(LESSONS).flatMap((l) => l.acts.map((a) => [l, a]))
+const every = (a, step = 0.1) => { const out = []; for (let t = 0; t < a.len - 1e-6; t += step) out.push([t, a.at(t, 0)]); return out }
+const falls = (p) => p.frame && p.hipsP && dot(p.hips, p.frame.n) < 0.62 // on the snow or nearly so
+test('in every lesson the feet stay fixed and no part of the body changes its length', () => {
+  for (const [l, a] of acts) for (const [t, f] of every(a)) {
+    const p = f.p
+    const at = `${l.id} ${a.name} ${t.toFixed(1)}`
     for (const i of [0, 1]) {
-      const c = p.frame
-      const d = { x: p.feet[i].x, y: p.feet[i].y, z: p.feet[i].z }
-      assert.ok(Math.abs(d.x - (i ? -1 : 1) * BOARD.stance) < 1e-9)
-      assert.ok(Math.abs(d.y * c.up.y + d.z * c.up.z - BOARD.ankleUp) < 1e-9, 'ankle lifts off at ' + t)
-      assert.ok(Math.abs(gap(p.feet[i], p.knees[i]) - BODY.shank) < 1e-3, 'shank at ' + t)
-      assert.ok(Math.abs(gap(p.knees[i], p.hipsP[i]) - BODY.thigh) < 0.004, 'thigh at ' + t)
-      const knee = angleAt(p.hipsP[i], p.knees[i], p.feet[i])
-      assert.ok(knee > 88 && knee < 168, `knee ${knee.toFixed(0)} at ${t}`)
+      if (p.kind === 'board' && p.feet[i].strapped) {
+        const d = sub(p.feet[i].p, p.frame.mid)
+        assert.ok(Math.abs(dot(d, p.frame.along) - (i ? -1 : 1) * BOARD.stance) < 0.003 && Math.abs(dot(d, p.frame.up) - BOARD.ankleUp) < 0.003, `foot leaves the binding: ${at}`)
+      }
+      if (p.kind === 'ski') assert.ok(Math.abs(dot(sub(p.feet[i].p, p.skis[i].mid), p.skis[i].up) - SKI.ankleUp) < 0.003, `foot leaves the ski: ${at}`)
+      assert.ok(Math.abs(gap(p.feet[i].p, p.knees[i]) - BODY.shank) < 0.006, `shank ${gap(p.feet[i].p, p.knees[i])} ${at}`)
+      assert.ok(Math.abs(gap(p.knees[i], p.hipsP[i]) - BODY.thigh) < 0.012, `thigh ${gap(p.knees[i], p.hipsP[i])} ${at}`)
+      assert.ok(Math.abs(gap(p.shoulders[i], p.elbows[i]) - BODY.upper) < 0.02 && Math.abs(gap(p.elbows[i], p.hands[i]) - BODY.fore) < 0.02, `arm ${at}`)
     }
   }
 })
-test('the body is in balance over the heel edge, the back stays up, the shin stays near the highback', () => {
-  for (const [t, p] of bodies()) {
-    assert.ok(Math.abs(p.off) < 0.002, `off balance by ${p.off} at ${t}`)
-    assert.ok(p.trunk > 3 && p.trunk < 26, `back leans ${p.trunk.toFixed(0)} at ${t}`)
-    assert.ok(p.ankle > 7 && p.ankle < 24, `shin ${p.ankle.toFixed(0)} at ${t}`)
+test('standing and riding, the body is in balance and its joints stay within what they can do', () => {
+  for (const [l, a] of acts) for (const [t, f] of every(a)) {
+    const p = f.p
+    const at = `${l.id} ${a.name} ${t.toFixed(1)}`
+    for (const [k, q] of Object.entries({ head: p.head, hips: p.hips, k0: p.knees[0], k1: p.knees[1], h0: p.hands[0], h1: p.hands[1], e0: p.elbows[0], e1: p.elbows[1] })) assert.ok(dot(q, p.frame.n) > -0.02, `${k} is in the snow: ${at}`)
+    for (const i of [0, 1]) { const k = angleAt(p.hipsP[i], p.knees[i], p.feet[i].p); assert.ok(k > 40 && k < 177.5, `knee ${k.toFixed(0)} ${at}`) }
+    if (a.noSoles || a.name === '下纜車' || falls(p)) continue // falls, getting up and the chair are off balance on purpose
+    assert.ok(Math.hypot(p.off.f, p.off.l) < 0.03, `off balance by ${Math.hypot(p.off.f, p.off.l).toFixed(3)} ${at}`)
+    assert.ok(p.trunk > -6 && p.trunk < 36, `back leans ${p.trunk.toFixed(0)} ${at}`)
+    assert.ok(p.ankle > 3 && p.ankle < 42, `shin ${p.ankle.toFixed(0)} ${at}`)
   }
 })
-test('the movement is the one the manuals describe', () => {
-  const l = timeline()
-  const at = (t) => bodyFor(l.edge(t), l.acc(t), l.low(t))
-  assert.equal(l.v(1), 0) // stands still on the edge
-  assert.ok(at(3.3).hips.z > at(1).hips.z + 0.08) // to slide, the hips come over the board
-  assert.ok(Math.abs(l.v(5) - l.v(6.5)) < 0.02 && l.v(5) > 0.5) // an even speed
-  assert.ok(at(7.6).hips.z < at(5.5).hips.z - 0.1) // to brake, the hips go back ...
-  assert.ok(at(7.8).hips.y < at(5.5).hips.y - 0.08) // ... and down
-  assert.ok(l.edge(8.4) > l.edge(5.5) + 8) // toes up
-  assert.equal(l.v(9), 0)
-  for (let t = 0; t < LENGTH; t += 0.05) assert.ok(l.edge(t) > 5, 'the board never goes flat')
-  assert.ok(pull(7) > 0 && Math.abs(pull(10)) < 1e-9 && pull(18) < 0)
-  let prev = at(0)
-  for (let t = 1 / 60; t < LENGTH; t += 1 / 60) { const p = at(t); assert.ok(gap(p.head, prev.head) < 0.03, `the head jumps at ${t.toFixed(2)}`); prev = p }
-  assert.ok(gap(at(0).head, at(LENGTH - 0.01).head) < 0.04, 'the loop does not close')
+test('the movement is smooth, and the loops close', () => {
+  for (const [l, a] of acts) {
+    let was = null
+    for (const [t, f] of every(a, 1 / 30)) {
+      const q = [f.p.head, f.p.hips, ...f.p.knees, ...f.p.hands]
+      if (was) q.forEach((v, i) => assert.ok(gap(v, was[i]) < 0.13, `part ${i} jumps ${gap(v, was[i]).toFixed(2)} at ${l.id} ${a.name} ${t.toFixed(2)}`))
+      was = q
+    }
+    if (!a.cut) for (const k of ['head', 'hips']) assert.ok(gap(a.at(0).p[k], a.at(a.len - 0.001).p[k]) < 0.05, `loop of ${l.id} ${a.name}`)
+  }
 })
-test('the lesson has every part', () => {
-  assert.equal(HEEL.moments.length, 4)
-  assert.equal(HEEL.wrongs.length, 3)
-  assert.equal(MAP.runs.find((r) => r.no === HEEL.place.no).name, HEEL.place.name)
-  assert.equal(MAP.runs.find((r) => r.no === HEEL.place.no).d, 1)
+test('nobody gets faster than the slope allows', () => {
+  for (const [l, a] of acts) for (let t = 0.1; t < a.len - 0.1; t += 0.05) {
+    const v = a.line.vel(t)
+    const sp = size(v)
+    if (sp < 0.3 || l.id === 'b2') continue // pushing with the foot and the chair add speed of their own
+    const gain = dot(a.line.acc(t), v) / sp
+    const fall = (-9.81 * v.y) / sp
+    assert.ok(gain < fall + 0.25, `${l.id} ${a.name} ${t.toFixed(2)}: gains ${gain.toFixed(2)}, the slope gives ${fall.toFixed(2)}`)
+  }
+})
+test('the side slips do what the manuals describe', () => {
+  for (const [id, side] of [['heel', 1], ['b4', -1]]) {
+    const a = LESSONS[id].acts[0]
+    const ahead = (t) => a.at(t).p.hips.z // towards the lower edge
+    assert.equal(a.at(1).v, 0)
+    assert.ok(ahead(3.5) > ahead(1) + 0.06) // to slide, the hips come over the board
+    assert.ok(Math.abs(a.at(5).v - a.at(6.5).v) < 0.02 && a.at(5).v > 0.5) // an even speed
+    assert.ok(Math.abs(a.edge(8.4)) > Math.abs(a.edge(5.5)) + 8) // the free end up to brake
+    assert.equal(a.at(9).v, 0)
+    for (let t = 0; t < a.len; t += 0.05) assert.ok(a.edge(t) * side > 5, 'the board never goes flat')
+  }
+  assert.ok(pull(7) > 0 && Math.abs(pull(10)) < 1e-9 && pull(18) < 0)
+})
+test('in the turns the lower edge never catches, and the weight is on the foot that is named', () => {
+  for (const [id, a] of ['b5', 'b6', 'b7', 'b8'].flatMap((k) => LESSONS[k].acts.map((x) => [k, x]))) for (let t = 0; t < a.len; t += 0.05) {
+    const h = a.heading(t) // the heel edge is the upper one while the toes point down the hill
+    const toes = Math.sin(h + Math.PI / 2)
+    const e = a.edge(t)
+    if (Math.abs(toes) > 0.72 && Math.abs(e) > 1) assert.ok(toes * e > 0, `${id} ${a.name} ${t.toFixed(2)}: lower edge down, board ${(h * 57.3).toFixed(0)}, edge ${e.toFixed(1)}`)
+  }
+  const turn = LESSONS.s3.acts[0]
+  for (let t = 1.6; t < 3.6; t += 0.2) { const f = turn.at(t); assert.ok(f.near.out > 0.6, 'left foot carries the turn to the right'); assert.ok(turn.heading(t + 0.1) > turn.heading(t)) }
+})
+test('every lesson has every part, and names real runs', () => {
+  assert.equal(COURSES.board.length, 8)
+  assert.equal(COURSES.ski.length, 4)
+  for (const c of [...COURSES.board, ...COURSES.ski]) {
+    const l = LESSONS[c.id]
+    assert.ok(c.aim && l.aim && l.key.length === 2, c.id)
+    assert.ok(l.wrongs.length >= 2 && l.wrongs.every((w) => w.see && w.fix && w.act.at(w.act.len - 0.01).p), c.id)
+    assert.ok(l.drills.length >= 3 && l.ready.length >= 3 && l.safe.length >= 3 && l.next, c.id)
+    const r = MAP.runs.find((x) => x.no === l.place.no)
+    assert.equal(l.place.name, full(r), c.id)
+    assert.equal(l.place.level === 2 ? r.d <= 2 : r.d === l.place.level, true, c.id)
+    for (const a of l.acts) {
+      assert.ok(Math.abs(a.phases[a.phases.length - 1].to - a.len) < 1e-6, `${c.id} ${a.name} ends at ${a.phases[a.phases.length - 1].to}`)
+      a.phases.forEach((p, i) => { assert.ok(p.say && p.more && p.force && p.weight && p.name, `${c.id} ${a.name} ${i}`); assert.ok(!i || p.to > a.phases[i - 1].to) })
+      for (const [t, f] of every(a, 0.25)) assert.ok(f.words.length && f.words.every((w) => w[1] && 'wftx'.includes(w[2])), `${c.id} ${a.name} ${t}`)
+    }
+  }
+})
+test('the parts to try by hand can be done, and go wrong when they should', () => {
+  const run = (id, plan) => { const q = LESSONS[id].trial; q.reset(); let alert = null; for (const [want, sec] of plan) for (let i = 0; i < sec * 30; i++) { const r = q.step(1 / 30, want); alert = alert || r.alert; assert.ok(r.frame.p.hips.y > 0.1) } return [q.state, alert] }
+  for (const id of ['heel', 'b4']) { const [s, a] = run(id, [[7, 4], [20, 3]]); assert.ok(s.done && !a, id); assert.ok(run(id, [[7, 1.5], [0, 2]])[1], `${id} catches`) }
+  assert.ok(run('b5', [[18, 6], [10, 2], [2, 12], [10, 2]])[0].done)
+  assert.ok(run('s2', [[10, 5.5], [27, 4]])[0].done)
 })

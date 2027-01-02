@@ -25,7 +25,8 @@ export function createEngine(prefs, changed) {
     if (!e.target || !e.at || !e.at.way) { e.guide = null; return }
     const now = e.time()
     if (e.target.run && !e.target.begun && e.at.way.no === e.target.run && e.at.way.k === 'run') e.target.begun = true
-    const r = findWay(graph, e.at, e.target, now, level())
+    // a run the person picked may be harder than their level: then the way may be as hard as that run, and the page says so
+    const r = findWay(graph, e.at, e.target, now, e.target.run ? Math.max(level(), map.run(e.target.run).d) : level())
     if (e.target.begun && ((!r.ok && r.why === 'left') || (r.ok && r.sec * 5 < 45))) { e.note = `滑完 ${e.target.run} 號了，再選下一條`; e.target = null; e.guide = null; return }
     if (e.target.place !== undefined && r.ok && r.ski < 40 && r.steps.length < 2) { e.note = '快到飯店了'; e.target = null; e.guide = null; return }
     e.guide = r
@@ -50,6 +51,7 @@ export function createEngine(prefs, changed) {
   Object.assign(e, {
     go(target) { e.target = target; e.note = ''; aim(); if (e.demo && e.guide && e.guide.ok) e.demo.follow(e.guide.legs); changed() },
     ideas: () => (e.at && e.at.way ? suggest(graph, e.at, e.time(), { level: level(), place: place(), ran: e.sum ? e.sum.ran : {}, count: 3 }) : []),
+    preview: (no) => (e.at && e.at.way ? findWay(graph, e.at, { run: no }, e.time(), Math.max(level(), map.run(no).d)) : null),
     home: () => findWay(graph, e.at || {}, { place: place() }, e.time(), level()),
     nearest: () => findWay(graph, e.at || {}, { nearest: true }, e.time(), level()),
     closing(l) { const t = clock(map, e.time()); const h = hoursOf(l, t.md); return h ? { open: h.open, close: h.close, now: t.min } : null },

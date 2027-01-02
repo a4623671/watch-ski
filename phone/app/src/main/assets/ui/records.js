@@ -1,6 +1,7 @@
 // Past days: a list, and one day with its map, its times and every run and lift.
 import { createMapView } from '../ski/mapview.js'
 import { map, readDay, demoDay } from './engine.js'
+import { named } from '../ski/names.js'
 import { phone } from './phone.js'
 import { km, kmh, mins, hm, badge, dayName, far } from './words.js'
 
@@ -50,14 +51,14 @@ export function mountRecords(root, { prefs, save, ask, day: first }) {
     const p = d.pts
     view.draw()
     view.set({ trail: p })
-    if (p.length) { const xs = p.map((q) => q.x); const ys = p.map((q) => q.y); const lim = (l, f) => l.reduce((a, b) => f(a, b)); view.fit([lim(xs, Math.min), lim(ys, Math.min), lim(xs, Math.max), lim(ys, Math.max)], 20) }
+    if (p.length) { const xs = p.map((q) => q.x); const ys = p.map((q) => q.y); const lim = (l, f) => l.reduce((a, b) => f(a, b)); view.fit([lim(xs, Math.min), lim(ys, Math.min), lim(xs, Math.max), lim(ys, Math.max)], 22, 34) }
   }
   function events(s, zone) {
     let n = 0
     return s.events.map((e) => {
-      if (e.kind === 'lift') return `<li class="lift${e.lift === null ? ' other' : ''}"><time>${hm(e.start, zone)}</time><div><b>${e.name}</b><span>${mins(e.end - e.start)}，上升 ${Math.round(e.h)} 公尺</span></div></li>`
+      if (e.kind === 'lift') return `<li class="lift${e.lift === null ? ' other' : ''}"><time>${hm(e.start, zone)}</time><div><b>${e.lift === null ? e.name : named(map.lifts[e.lift])}</b><span>${mins(e.end - e.start)}，上升 ${Math.round(e.h)} 公尺</span></div></li>`
       n++
-      return `<li class="ride"><time>${hm(e.start, zone)}</time><div><b>第 ${n} 趟</b><p class="nos">${e.nos.map((no) => badge(map.run(no))).join('')}${e.nos.length === 1 ? map.run(e.nos[0]).name : ''}</p><span>${far(e.dist)}，落差 ${Math.round(e.h)} 公尺，最快 ${kmh(e.top)} km/h</span></div></li>`
+      return `<li class="ride"><time>${hm(e.start, zone)}</time><div><b>第 ${n} 趟</b><p class="nos">${e.nos.map((no) => badge(map.run(no))).join('')}${e.nos.length === 1 ? `<span class="nm">${named(map.run(e.nos[0]))}</span>` : ''}</p><span>${far(e.dist)}，落差 ${Math.round(e.h)} 公尺，最快 ${kmh(e.top)} km/h</span></div></li>`
     }).join('')
   }
   root.onclick = async (ev) => {
