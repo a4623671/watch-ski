@@ -18,6 +18,8 @@ import android.os.Looper;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 
+import app.watchski.R;
+
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -155,7 +157,7 @@ public class PhoneTest {
         Invite.share(app).on(SkiService.recording(app), System.currentTimeMillis());
         ServiceController<SkiService> s = Robolectric.buildService(SkiService.class, shadowOf(app).getNextStartedService()).create().startCommand(0, 1);
         String text = shadowOf(s.get()).getLastForegroundNotification().extras.getString("android.text");
-        assertEquals(app.getString(app.watchski.R.string.note_share), text);
+        assertEquals(app.getString(R.string.note_share), text);
         s.destroy();
         Invite.share(app).unlink(null);
         SkiService.stop(app);
