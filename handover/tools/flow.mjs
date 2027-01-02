@@ -1,0 +1,38 @@
+import { open } from './gl.mjs'
+import { serve } from './serve.mjs'
+const { s, port } = await serve()
+const { b, p } = await open(412, 892, 1)
+let errs = 0
+p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('con', m.text().slice(0, 200)) })
+p.on('pageerror', (e) => { errs++; console.log('ERR', e.message) })
+await p.goto(`http://localhost:${port}/index.html`)
+await p.waitForFunction('window.ready')
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const text = (q) => p.$eval(q, (e) => e.innerText.replace(/\n/g, ' '))
+// pick a run by touching its line on the map, away from the number
+const pos = await p.evaluate(async () => { const { map } = await import('/ui/engine.js'); const v = page.view; v.draw(); return map.runs.map((r) => { const w = map.ways.find((q) => q.k === 'run' && q.no === r.no); return [r.no, w.pts[Math.floor(w.pts.length * .35)]] }) })
+let hit = 0; let many = 0; for (const [no, q] of pos) { await p.evaluate(() => page.back()); await wait(60); const at = await p.evaluate((q) => { page.view.draw(); return page.view.place(q) }, q); await p.touchscreen.tap(at[0], at[1]); await wait(340); const t = await p.evaluate(() => [...document.querySelectorAll('.sheet .run')].map((e) => Number(e.textContent))); if (t.includes(no)) hit++; else console.log('  miss', no, t); many += t.length > 1 }
+console.log('taps on a line that open that run', hit, 'of', pos.length, 'asked which', many); await p.evaluate(() => page.back())
+await p.click('[data-do=pick]'); await wait(200); console.log('rows', (await p.$$('.list [data-pick]')).length)
+await p.click('[data-show="3"]'); await wait(100); console.log('blue rows', (await p.$$('.list [data-pick]')).length)
+await p.click('[data-pick="8"]'); await wait(200); console.log(await text('.sheet')); await p.evaluate(() => onBack()); await wait(100); console.log('back in the list', (await p.$$('.list')).length); await p.click('[data-do=close]')
+await p.click('[data-do=start]'); await wait(500)
+await p.evaluate(async () => {
+  const { sampleDay } = await import('/ski/sample.js')
+  const { graph } = await import('/ui/engine.js')
+  const { phone } = await import('/ui/phone.js')
+  const rows = sampleDay(graph, { t0: Date.UTC(2027, 0, 20, 1, 0), rides: 5 })
+  phone.put(phone.recording(), rows.map((r) => r.map((v) => (v === null ? '' : v)).join(',')).join('\n') + '\n')
+})
+await wait(1800)
+console.log(await text('.stats'))
+await p.click('[data-do=pick]'); await wait(200); console.log('suggested', (await p.$$('.list em')).length)
+await p.evaluate(() => document.querySelector('.list [data-pick]').click()); await wait(200); await p.evaluate(() => document.querySelector('[data-run]').click()); await wait(300); console.log(await text('.sheet .card'))
+await p.click('[data-do=stop]'); await wait(200)
+await p.click('dialog [value=yes]'); await wait(600)
+console.log(await text('.hero'), (await p.$$('.events li')).length)
+await p.evaluate(() => onBack()); await wait(200)
+console.log('days', (await p.$$('.dayrow')).length)
+console.log('back', await p.evaluate(() => onBack()), await p.evaluate(() => onBack()), 'errors', errs)
+await b.close()
+s.close()

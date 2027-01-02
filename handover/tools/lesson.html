@@ -1,0 +1,3 @@
+<!doctype html><html lang="zh-Hant-TW"><meta charset=utf-8><meta name=viewport content="width=device-width"><link rel=stylesheet href="/_/node_modules/@fontsource/noto-sans-tc/400.css"><link rel=stylesheet href="/_/node_modules/@fontsource/noto-sans-tc/700.css"><link rel=stylesheet href="/app.css"><style>.tags span{animation:none!important}</style><body><div id=app><main></main></div>
+<script type=module>import {mountLesson} from '/teach/player.js'
+window.open2=(id,front)=>{if(window.L)L.close();window.L=mountLesson(document.querySelector('main'),{id,prefs:{front},save(){},leave(){},still:true})};open2(new URLSearchParams(location.search).get('id')||'heel');window.ok=1</script>

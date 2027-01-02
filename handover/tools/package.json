@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource/noto-sans-tc": "^6.0.2",
+    "@sparticuz/chromium": "^158.0.1",
+    "puppeteer-core": "^26.3.0"
+  }
+}

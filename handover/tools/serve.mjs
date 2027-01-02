@@ -1,0 +1,4 @@
+import http from 'http'; import fs from 'fs'; import path from 'path'
+const root=process.env.ROOT||new URL('../../phone/app/src/main/assets',import.meta.url).pathname
+const types={'.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'}
+export const serve=()=>new Promise(r=>{const s=http.createServer((q,a)=>{let u=decodeURIComponent(q.url.split('?')[0]);let f=u.startsWith('/_/')?path.join(path.dirname(new URL(import.meta.url).pathname),u.slice(3)):path.join(root,u);if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){a.writeHead(404);return a.end()}a.writeHead(200,{'content-type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(a)}).listen(0,()=>r({s,port:s.address().port}))})
