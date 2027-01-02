@@ -237,7 +237,8 @@ export function mountLesson(root, { id = 'heel', prefs, save, leave, still = fal
   }
   function track() {
     const ph = act().phases
-    $('.track').innerHTML = ph.map((p, i) => `<button data-phase="${i}" style="flex:${(p.to - from(ph, i)).toFixed(2)}"><i></i><b>${i + 1} ${p.name}</b></button>`).join('')
+    $('.track').innerHTML = ph.map((p, i) => `<button data-phase="${i}" style="flex:${(p.to - from(ph, i)).toFixed(2)}"><i></i><b>${i + 1}<u> ${p.name}</u></b></button>`).join('')
+    $('.track').classList.toggle('many', ph.length > 5)
     s.phase = -1
   }
   const look = (v, quick) => { s.view = v; stage.view(v, quick) }

@@ -116,3 +116,4 @@ dialog{border:0;border-radius:20px;padding:22px;width:min(340px,calc(100vw - 40p
 .acts{flex-wrap:wrap}.acts button{min-height:46px;flex:1 0 22%}.acts [aria-pressed=true]{background:var(--ink)}
 .text h3{font-size:17px;margin:16px 0 2px}
 .nb{white-space:nowrap;font-style:normal}.pedal.flip,.pedal.flip .zones span,.pedal.flip .ends span{transform:scaleX(-1)}.pedal.flip .zones span,.pedal.flip .ends span{display:inline-block}
+.track u{text-decoration:none}.track.many u{display:none}.track.many b{font-size:17px}
