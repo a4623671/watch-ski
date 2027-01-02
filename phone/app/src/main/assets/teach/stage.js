@@ -1,6 +1,7 @@
 // Draws the rider, the board and the slope, and the marks that show where the force goes.
 import * as T from '../lib/three.js'
 import { BOARD, SKI, vec } from './body.js'
+import { TILE, snowAt, treeAt } from './past.js'
 
 const { V, add, sub, unit, mix, cross, dot, sum } = vec
 export const INK = { weight: 0x1f6bff, force: 0xff5a1f, toes: 0x0f9d58, bad: 0xe01b3c }
@@ -83,16 +84,25 @@ function snowTexture() {
   g.fillRect(0, 0, 512, 512)
   let seed = 7
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
-  for (let x = 0; x < 512; x += 16) { // the grooves a piste machine leaves run down the hill
-    g.fillStyle = 'rgba(128,160,205,.20)'
-    g.fillRect(x, 0, 5, 512)
-    g.fillStyle = 'rgba(255,255,255,.75)'
-    g.fillRect(x + 6, 0, 4, 512)
+  // the grooves a piste machine leaves run down the hill. No two are alike: even stripes seem to run backwards when they pass fast
+  for (let x = 0; x < 512; x += 32) {
+    const k = 0.3 + rnd() * 0.9
+    g.fillStyle = `rgba(128,160,205,${(0.17 * k).toFixed(3)})`
+    g.fillRect(x, 0, 7 + rnd() * 8, 512)
+    g.fillStyle = `rgba(255,255,255,${(0.7 * k).toFixed(3)})`
+    g.fillRect(x + 16, 0, 5 + rnd() * 4, 512)
   }
-  for (let i = 0; i < 900; i++) { // crumbs, so that the slide can be seen
+  const spot = (x, y, a, b, turn) => { for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) { g.beginPath(); g.ellipse(x + dx, y + dy, a, b, turn, 0, 7); g.fill() } } // goes on at the other side
+  for (let i = 0; i < 15; i++) { // lumps and hollows as large as a boot, which the eye can follow
+    const [x, y, a, b, turn] = [rnd() * 512, rnd() * 512, 12 + rnd() * 16, 5 + rnd() * 7, rnd() * 3]
+    for (const [k, o] of [[1.25, 0.13], [1, 0.2], [0.7, 0.2]]) { g.fillStyle = `rgba(122,152,200,${o})`; spot(x, y, a * k, b * k, turn) }
+    g.fillStyle = 'rgba(255,255,255,.85)'
+    spot(x - 3, y - 4, a * 0.75, b * 0.5, turn)
+  }
+  for (let i = 0; i < 700; i++) { // crumbs
     const r = 1 + rnd() * 3.4
     g.fillStyle = rnd() > 0.45 ? `rgba(110,140,190,${0.12 + rnd() * 0.22})` : 'rgba(255,255,255,.9)'
-    g.beginPath(); g.ellipse(rnd() * 512, rnd() * 512, r * 1.5, r, 0, 0, 7); g.fill()
+    spot(rnd() * 512, rnd() * 512, r * 1.5, r, 0)
   }
   const t = new T.CanvasTexture(c)
   t.wrapS = t.wrapT = T.RepeatWrapping
@@ -238,7 +248,6 @@ export function createStage(canvas, { shadows = true } = {}) {
   hill.rotation.x = FLAT
   scene.add(hill)
   const tex = snowTexture()
-  const TILE = 2.4
   tex.repeat.set(70 / TILE, 90 / TILE)
   const ground = new T.Mesh(new T.PlaneGeometry(70, 90), new T.MeshStandardMaterial({ map: tex, roughness: 0.95 }))
   ground.rotation.x = -Math.PI / 2
@@ -483,7 +492,8 @@ export function createStage(canvas, { shadows = true } = {}) {
   flakes.frustumCulled = false
   rider.add(flakes)
   let next = 0
-  // lines: where the snow is pushed, [[a, b], ...]; push: the way it goes, in m/s
+  // lines: where the snow is pushed, [[a, b], ...]; push: how the rider moves, in m/s. Flakes leave the edge about as fast
+  // as the rider, then the rider goes on and they lie still in the snow, so they end up behind like everything else.
   function spray(dt, f, lines, push, bite) {
     const v = Math.sqrt(dot(push, push))
     const count = v > 0.12 && lines.length ? Math.min(10, Math.round(v * bite * 7 * Math.min(2, dt * 60))) : 0
@@ -492,14 +502,17 @@ export function createStage(canvas, { shadows = true } = {}) {
       const l = lines[i % lines.length]
       const from = add(mix(l[0], l[1], rnd()), f.n, 0.015)
       fp[k * 3] = from.x; fp[k * 3 + 1] = from.y; fp[k * 3 + 2] = from.z
-      fv[k] = { v: sum([push, 0.15 + rnd() * 0.7], [V(rnd() - 0.5, 0, rnd() - 0.5), 0.4], [f.n, 0.35 + rnd() * (0.5 + bite * 0.9)]), life: 0.55 }
+      fv[k] = { v: sum([push, 0.55 + rnd() * 0.6], [V(rnd() - 0.5, 0, rnd() - 0.5), 0.4], [f.n, 0.35 + rnd() * (0.5 + bite * 0.9)]), life: 0.7, lies: false }
     }
     for (let k = 0; k < FLAKES; k++) {
       const q = fv[k]
       if (q.life <= 0) { fp[k * 3 + 1] = -50; continue }
       q.life -= dt
-      q.v.y -= 5.5 * dt
-      fp[k * 3] += q.v.x * dt; fp[k * 3 + 1] += q.v.y * dt; fp[k * 3 + 2] += q.v.z * dt
+      if (!q.lies) {
+        q.v.y -= 5.5 * dt
+        if (fp[k * 3] * f.n.x + fp[k * 3 + 1] * f.n.y + fp[k * 3 + 2] * f.n.z < 0.006 && dot(q.v, f.n) < 0) { q.lies = true; q.v = V(0, 0, 0) }
+      }
+      fp[k * 3] += (q.v.x - push.x) * dt; fp[k * 3 + 1] += (q.v.y - push.y) * dt; fp[k * 3 + 2] += (q.v.z - push.z) * dt
     }
     fg.attributes.position.needsUpdate = true
   }
@@ -594,11 +607,11 @@ export function createStage(canvas, { shadows = true } = {}) {
     for (const k of [0, 1]) paintTrack(k, swept[k] || [], p.frame)
 
     // the hill slides past
-    tex.offset.y = ((go.s / TILE) % 1 + 1) % 1
-    tex.offset.x = (((go.x * (state.flip ? -1 : 1)) / TILE) % 1 + 1) % 1
+    const gone = { x: state.flip ? -go.x : go.x, s: go.s }
+    const snowy = snowAt(gone)
+    tex.offset.set(snowy.u, snowy.v)
     const near2 = (q) => (q.x - cam.position.x) ** 2 + (q.z - cam.position.z) ** 2 // nothing may stand right before the eye
-    const wrap = (v, half2) => (((v + half2) % (2 * half2)) + 2 * half2) % (2 * half2) - half2
-    for (const g of moving) { const x = g.userData.x - wrap(go.x * (state.flip ? -1 : 1), 400) * (g.userData.fix ? 0 : 1); g.position.set(x, 0, wrap(g.userData.z - go.s, 30)); g.visible = near2(g.position) > 30 }
+    for (const g of moving) { const q = treeAt(g.userData, gone); g.position.set(q.x, 0, q.z); g.visible = near2(g.position) > 30 }
   }
 
   function size() {
