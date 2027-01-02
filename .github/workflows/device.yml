@@ -40,10 +40,17 @@ jobs:
         run: |
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          export ANDROID_AVD_HOME="$HOME/avd" # both tools must look in the same place
+          mkdir -p "$ANDROID_AVD_HOME"
           "$tools/sdkmanager" --install emulator "$image" < /dev/null | tail -2
           echo no | "$tools/avdmanager" create avd -n test -k "$image" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none > emulator.txt 2>&1 &
-          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          for i in $(seq 100); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
+            kill -0 $! || { cat emulator.txt; exit 1; }
+            sleep 3
+          done
+          tail -5 emulator.txt
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do "$ANDROID_HOME/platform-tools/adb" shell settings put global $s 0; done
       - name: try the app
         run: |

@@ -56,6 +56,7 @@ final class Group {
     private boolean wanted; // its tab is open
     private int low; // px kept free for the app's own bar
     private boolean typing;
+    private String told = ""; // whose sending the page last heard of
     private ValueCallback<Uri[]> picking;
     private final Runnable late = () -> {
         if (state.equals("loading")) fail();
@@ -103,7 +104,8 @@ final class Group {
         wanted = true;
         low = bar;
         if (host().isEmpty()) return;
-        if (net == null || state.equals("failed")) load("https://" + host() + "/");
+        boolean refused = !told.isEmpty() && linked().isEmpty(); // the page hands out a new key only once for each load
+        if (net == null || state.equals("failed") || refused) load("https://" + host() + "/");
         else if (state.equals("ready")) greet();
         place();
     }
@@ -155,6 +157,7 @@ final class Group {
     private void load(String url) {
         if (net == null) make();
         state = "loading";
+        told = "";
         place();
         root.removeCallbacks(late);
         root.postDelayed(late, PATIENCE);
@@ -172,8 +175,14 @@ final class Group {
 
     /** Tells the page whose position the app sends. */
     void greet() {
+        if (net == null) return;
+        told = linked();
+        net.evaluateJavascript("window.skiApp&&skiApp({linked:'" + told + "',sharing:" + Invite.share(home).sharing() + "})", null);
+    }
+
+    private String linked() {
         Share s = Invite.share(home);
-        if (net != null) net.evaluateJavascript("window.skiApp&&skiApp({linked:'" + (s.linked() && s.site().equals("https://" + host()) ? s.id() : "") + "',sharing:" + s.sharing() + "})", null);
+        return s.linked() && s.site().equals("https://" + host()) ? s.id() : "";
     }
 
     /** done(true) when the page itself went a step back. */
