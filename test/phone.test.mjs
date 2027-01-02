@@ -232,3 +232,27 @@ test('lessons: the snow and the trees go the other way than the rider, and as fa
   })
   assert.ok(moving > 150, String(moving))
 })
+
+test('the J turn: one thing at a time, both feet as the words say, down the hill and then across to a stop', async () => {
+  const { JTURN: l } = await import('../phone/app/src/main/assets/teach/jturn.js')
+  const { hookView, pressView, level } = await import('../phone/app/src/main/assets/teach/feet.js')
+  const a = l.act
+  assert.equal(l.more.length, a.phases.length)
+  const end = (i) => a.phases[i].to - 0.01
+  const hooked = (i) => l.feetAt(end(i)).map((f) => f.tilt > 0.9)
+  assert.deepEqual([0, 1, 2, 3].map(hooked), [[false, false], [true, false], [true, true], [true, true]]) // front foot, back foot
+  for (let t = 0; t < a.len; t += 0.05) {
+    const r = a.at(t, 0)
+    const f = l.feetAt(t)
+    assert.ok((r.arrows || []).length <= 1, `one arrow at ${t}`)
+    assert.ok((r.words || []).length <= 1, `one word at ${t}`)
+    assert.equal(f[0].share + f[1].share, 100)
+    for (const k of f) { assert.ok(k.tilt >= 0, 'the toes never go down'); if (k.tilt > 0.9) assert.equal(level(k.toe), 0); assert.ok(!/NaN|undefined/.test(hookView(k) + pressView(k))) }
+    for (const v of [r.p.com, r.p.hips, r.p.head]) assert.ok([v.x, v.y, v.z].every(Number.isFinite))
+  }
+  const { line } = a
+  assert.ok(Math.abs(line.x(2.6)) < 0.1 && line.s(2.6) > 2, 'straight down first')
+  assert.ok(line.x(a.len) > 1.5 && line.x(a.len) < line.s(a.len), 'then across')
+  assert.equal(Math.round(line.v(a.len) * 100), 0, 'and it stops')
+  assert.match(l.wrong.feet(l.wrong.feetAt(3)[0]), /踩下去/)
+})

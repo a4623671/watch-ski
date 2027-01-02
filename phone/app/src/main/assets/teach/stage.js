@@ -212,6 +212,7 @@ const VIEWS = {
   back: { from: [-1.0, 2.3, -5.0], at: [0, 0.62, 0.05] },
   front: { from: [1.5, 1.0, 5.0], at: [0, 0.64, 0] },
   top: { from: [-0.5, 5.6, -1.3], at: [0, 0.4, 0.0] },
+  toes: { from: [-3.3, 1.45, 3.9], at: [0, 0.6, 0] }, // from below, on the side the toes point to
 }
 
 export function createStage(canvas, { shadows = true } = {}) {

@@ -8,6 +8,8 @@ import { mountGroup } from './ui/group.js'
 import { mountSettings } from './ui/settings.js'
 import { answerLink } from './ui/share.js'
 import { mountLesson } from './teach/player.js'
+import { mountSteps } from './teach/steps.js'
+import { JTURN } from './teach/jturn.js'
 
 const VERSION = '0.3.0'
 const NAV = [
@@ -45,7 +47,7 @@ function open(where, opts = {}) {
   name = where
   const bar = app.querySelector('nav')
   const tools = { bar, engine, prefs, save, ask, open, version: VERSION, ...opts }
-  page = where === 'ski' ? mountSki(root, tools) : where === 'records' ? mountRecords(root, tools) : where === 'learn' ? mountLearn(root, tools) : where === 'settings' ? mountSettings(root, tools) : where === 'group' ? mountGroup(root, tools) : mountLesson(root, { id: opts.id, prefs: state, save, leave: () => open('learn'), still: opts.still })
+  page = where === 'ski' ? mountSki(root, tools) : where === 'records' ? mountRecords(root, tools) : where === 'learn' ? mountLearn(root, tools) : where === 'settings' ? mountSettings(root, tools) : where === 'group' ? mountGroup(root, tools) : opts.id === JTURN.id ? mountSteps(root, { lesson: JTURN, prefs: state, save, leave: () => open('learn'), still: opts.still }) : mountLesson(root, { id: opts.id, prefs: state, save, leave: () => open('learn'), still: opts.still })
   app.querySelector('nav').hidden = where === 'lesson'
   app.querySelectorAll('nav button').forEach((b) => (b.dataset.go === where ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')))
   window.page = page
