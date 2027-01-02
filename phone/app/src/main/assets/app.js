@@ -7,7 +7,7 @@ import { mountLearn } from './ui/learn.js'
 import { mountSettings } from './ui/settings.js'
 import { mountLesson } from './teach/player.js'
 
-const VERSION = '0.2.0'
+const VERSION = '0.2.1'
 const NAV = [
   ['ski', '滑雪', '<path d="M3 19l6.5-12 4 7 2.5-4 5 9z"/>'],
   ['records', '紀錄', '<path d="M4 19V11M10 19V5M16 19v-6M21 19H2.5"/>'],

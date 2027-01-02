@@ -182,3 +182,40 @@ test('the parts to try by hand can be done, and go wrong when they should', () =
   assert.ok(run('b5', [[18, 6], [10, 2], [2, 12], [10, 2]])[0].done)
   assert.ok(run('s2', [[10, 5.5], [27, 4]])[0].done)
 })
+
+test('lessons: the snow and the trees go the other way than the rider, and as far; what lies behind stays behind', async () => {
+  const T = await import('../phone/app/src/main/assets/lib/three.js')
+  const { TILE, snowAt, treeAt } = await import('../phone/app/src/main/assets/teach/past.js')
+  // where a mark of the snow picture lies on the ground, as the 3D program itself works it out
+  const ground = new T.Mesh(new T.PlaneGeometry(70, 90)); ground.rotation.x = -Math.PI / 2; ground.updateMatrixWorld()
+  const tex = new T.CanvasTexture({}); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(70 / TILE, 90 / TILE)
+  const mark = (x, z, go) => { // the picture's own coordinates under the ground point x, z
+    const o = snowAt(go); tex.offset.set(o.u, o.v); tex.updateMatrix()
+    const q = ground.worldToLocal(new T.Vector3(x, 0, z))
+    const [u, v] = [q.x / 70 + 0.5, q.y / 90 + 0.5]; const e = tex.matrix.elements
+    return { x: e[0] * u + e[3] * v + e[6], y: e[1] * u + e[4] * v + e[7] }
+  }
+  const same = (a, b) => Math.abs(a - b - Math.round(a - b)) < 1e-6
+  const moves = (a, b, what) => { // the mark that lay under the rider now lies where the rider came from
+    const was = mark(0, 0, a); const now = mark(a.x - b.x, a.s - b.s, b)
+    assert.ok(same(was.x, now.x) && same(was.y, now.y), what)
+    const t = treeAt({ x: 12, z: 3 }, a); const u = treeAt({ x: 12, z: 3 }, b)
+    assert.ok(Math.abs(u.x - t.x - (a.x - b.x)) < 1e-6 && Math.abs(Math.abs(u.z - t.z - (a.s - b.s)) % 60) < 1e-6, what)
+  }
+  moves({ x: 0, s: 0 }, { x: 0, s: 0.3 }, 'straight down')
+  moves({ x: 1, s: 5 }, { x: 0.6, s: 5.2 }, 'sideways')
+  let moving = 0
+  const size = (v) => Math.hypot(v.x, v.y, v.z)
+  for (const l of Object.values(LESSONS)) for (const [kind, acts] of [['act', l.acts], ['wrong', l.wrongs.map((w) => w.act)]]) acts.forEach((act, i) => {
+    for (let t = 0.05; t < act.len - 0.1; t += act.len / 23) {
+      const a = act.at(t, 0); const b = act.at(t + 0.04, 0); const what = `${l.id} ${kind} ${i} at ${t.toFixed(2)}`
+      moves(a.go, b.go, what)
+      const went = Math.hypot(b.go.x - a.go.x, b.go.s - a.go.s)
+      assert.ok(Math.abs(went / 0.04 - (size(a.vel) + size(b.vel)) / 2) < 0.12, `${what}: speed`)
+      if (went < 0.01) continue
+      moving++
+      for (const list of b.swept) if (list.length > 14) { const q = vec.mix(list[12][0], list[12][1], 0.5); assert.ok(vec.dot(q, b.vel) < 0, `${what}: the track is ahead`) }
+    }
+  })
+  assert.ok(moving > 150, String(moving))
+})
