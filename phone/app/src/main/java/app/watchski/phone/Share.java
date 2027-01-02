@@ -87,6 +87,10 @@ public final class Share {
         return store.get(SITE);
     }
 
+    public synchronized String id() {
+        return store.get(ID);
+    }
+
     public synchronized long until() {
         return number(UNTIL);
     }

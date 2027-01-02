@@ -132,8 +132,8 @@ export function mountSki(root, { engine: e, prefs, save, ask, open }) {
     if (d.do === 'shareon') { save({ asked: e.on }); phone.shareOn(); paint(true) }
     if (d.do === 'sharenot') { save({ asked: e.on }); paint(true) }
     if (d.do === 'shareoff') { phone.shareOff(); paint(true) }
-    if (d.do === 'look') phone.openSite()
-    if (d.do === 'noted') { phone.unlink(); setTimeout(() => paint(true), 200) }
+    if (d.do === 'look') open('group')
+    if (d.do === 'noted') { phone.noted(); paint(true) }
     if (d.do === 'stop' && await ask('結束今天的紀錄？', `結束後會停止定位${phone.share().on ? '和分享' : ''}，紀錄會存在手機裡。`, '結束')) { const day = e.stop(); open('records', { day }) }
   })
   view.ask()

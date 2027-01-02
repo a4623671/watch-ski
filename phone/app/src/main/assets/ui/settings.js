@@ -5,7 +5,7 @@ import { LEVEL } from './words.js'
 import { section } from './share.js'
 import { named } from '../ski/names.js'
 
-export function mountSettings(root, { prefs, save, version, ask }) {
+export function mountSettings(root, { prefs, save, version, ask, open }) {
   function paint() {
     const p = prefs()
     const s = phone.state()
@@ -20,7 +20,7 @@ export function mountSettings(root, { prefs, save, version, ask }) {
       <h2 class="sec">推薦到哪個難度</h2>${pick('level', LEVELS.map((l) => [l, LEVEL[l]]), p.level || 2)}
       <h2 class="sec">單板站法</h2>${pick('front', [['left', '左腳在前'], ['right', '右腳在前']], p.front || 'left')}<p class="foot">不知道的話，想像在地板滑一小段：先踩出去的那隻腳通常在前。</p>
       <h2 class="sec">回哪間飯店</h2>${pick('place', map.places.map((q, i) => [i, named(q)]), p.place || 0)}
-      ${section(phone.share())}
+      ${section(phone.group().site)}
       <h2 class="sec">關於</h2><p class="about">雪道和纜車的位置：© OpenStreetMap contributors（ODbL 1.0）。雪道編號、難度和纜車時間來自星野 TOMAMU 雪場官網，2027 年 1 月 2 日查的。</p><p class="about">這不是雪場的官方 App，也不是救援工具。請以現場的路標、繩索和巡邏員為準。</p><p class="about">版本 ${version}</p>`
   }
   root.onclick = async (ev) => {
@@ -31,8 +31,8 @@ export function mountSettings(root, { prefs, save, version, ask }) {
     if (d.do === 'battery') phone.askBattery()
     if (d.do === 'location') phone.askLocation()
     if (d.do === 'settings') phone.openSettings()
-    if (d.do === 'look') phone.openSite()
-    if (d.do === 'unlink' && await ask('解除連結？', '之後位置不會再傳到那個網頁。已經傳過去的紀錄，要在網頁上刪除。', '解除')) { phone.unlink(); paint() }
+    if (d.do === 'look') open('group')
+    if (d.do === 'forget' && await ask('從 App 移除這個團？', '位置不會再傳過去，這支手機也會登出。已經傳過去的紀錄會留在網頁上，要刪除的話，先到「大家」的「我的」刪。', '移除')) { phone.groupForget(); setTimeout(paint, 300) }
   }
   paint()
   return { paint, close() { root.onclick = null } }

@@ -6,7 +6,7 @@ const NOTE = {
   late: '今天過了晚上 8 點，明天再分享。',
   over: '今天的分享時間到了，已經停止。',
   stopped: '你在網頁上停止了分享。',
-  gone: '這個團已經結束，或你已經離開。要再分享，請從滑雪網頁重新連結。',
+  gone: '這個團已經結束，或你已經離開。要再分享，到「大家」重新加入。',
 }
 const look = '<button data-do="look" class="plain">看大家在哪</button>'
 
@@ -29,13 +29,15 @@ export async function answerLink(ask) {
   const s = phone.share()
   if (asking || !(s.asking || s.odd)) return false
   asking = true
-  if (s.odd) { await ask('這個連結不能用', '請回到滑雪網頁，再按一次「連到滑雪 App」。', '知道了', true); phone.linkAnswer(false) } else {
-    const yes = await ask('要把滑雪位置傳到這個網頁嗎？', `${s.asking}\n只有同團的人看得到。每次開始紀錄，App 都會先問你要不要分享。${s.linked && s.linked !== s.asking ? `原本連的 ${s.linked} 會解除。` : ''}`, '可以')
+  if (s.odd) { await ask('這個連結不能用', '請回到滑雪網頁，再按一次打開 App 的按鈕。', '知道了', true); phone.linkAnswer(false) } else {
+    const old = s.linked && s.linked !== s.asking ? `原本連的 ${s.linked} 會解除。` : ''
+    const yes = s.opens ? await ask('要在 App 打開這個滑雪網頁嗎？', `${s.asking}\n它會放在「大家」這頁。加入之後，每次開始紀錄，App 都會先問你要不要分享位置。${old}`, '打開')
+      : await ask('要把滑雪位置傳到這個網頁嗎？', `${s.asking}\n只有同團的人看得到。每次開始紀錄，App 都會先問你要不要分享。${old}`, '可以')
     phone.linkAnswer(yes)
   }
   asking = false
-  return true
+  return !s.odd
 }
 
-export const section = (s) => `<h2 class="sec">分享位置給同團的人</h2>${s.linked ? `<p class="about">已經連到 ${esc(s.linked)}。</p><div class="row in"><button data-do="look" class="plain">看大家在哪</button><button data-do="unlink" class="plain">解除連結</button></div>` : '<p class="about">用這支手機打開你們的滑雪網頁，按「連到滑雪 App」就會連好。沒有連結時，位置不會離開手機。</p>'}`
+export const section = (site) => `<h2 class="sec">同團的滑雪網頁</h2>${site ? `<p class="about">${esc(site)}</p><div class="row in"><button data-do="look" class="plain">打開「大家」</button><button data-do="forget" class="plain">從 App 移除</button></div>` : '<p class="about">還沒有加入。到「大家」貼上邀請連結就可以。沒有加入時，位置不會離開手機。</p>'}`
 export const promise = (s) => (s.linked ? '紀錄存在這支手機裡。你打開分享的時候，位置也會傳到同團的網頁。' : '紀錄只存在這支手機裡，不會上傳。')
